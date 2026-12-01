@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "puppetflow:start": "node main.js",
     "puppetflow:start:quiet": "node main.js -q",
-    "stream": "node src/stream-server.js",
+    "stream": "node node/stream-server.js",
     "lint": "eslint resources/js proprietary/resources/js src scripts main.js",
     "lint:fix": "eslint resources/js proprietary/resources/js src scripts main.js --fix"
   },

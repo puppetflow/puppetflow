@@ -1,5 +1,5 @@
-// Builds src/sandbox/run-header.js by concatenating the ordered fragments in
-// src/runtime/. The generated artifact is committed: PHP copies it into the run
+// Builds node/sandbox/run-header.js by concatenating the ordered fragments in
+// node/runtime/. The generated artifact is committed: PHP copies it into the run
 // sandbox and the frontend imports it with ?raw for the editor help catalog, so
 // it must stay a plain, flat JS file. Edit the fragments, then run: npm run build:runtime
 //
@@ -11,10 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const runtimeDir = path.join(root, 'src', 'runtime');
-const outputPath = path.join(root, 'src', 'sandbox', 'run-header.js');
+const runtimeDir = path.join(root, 'node', 'runtime');
+const outputPath = path.join(root, 'node', 'sandbox', 'run-header.js');
 
-const BANNER = '// GENERATED FILE - built from src/runtime/ fragments by scripts/build-runtime.mjs.\n' +
+const BANNER = '// GENERATED FILE - built from node/runtime/ fragments by scripts/build-runtime.mjs.\n' +
   '// Do not edit directly: edit the fragments and run "npm run build:runtime".\n\n';
 
 const fragments = fs.readdirSync(runtimeDir)
@@ -35,10 +35,10 @@ const checkMode = process.argv.includes('--check');
 if (checkMode) {
   const current = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : '';
   if (current !== output) {
-    console.error('src/sandbox/run-header.js is stale: run "npm run build:runtime" and commit the result.');
+    console.error('node/sandbox/run-header.js is stale: run "npm run build:runtime" and commit the result.');
     process.exit(1);
   }
-  console.log('src/sandbox/run-header.js is up to date.');
+  console.log('node/sandbox/run-header.js is up to date.');
 } else {
   fs.writeFileSync(outputPath, output);
   console.log(`Wrote ${outputPath} (${output.length} bytes, ${fragments.length} fragments)`);

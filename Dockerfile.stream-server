@@ -14,11 +14,11 @@ FROM base AS dev
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
-COPY src/stream-server.js src/stream-server-config.js src/
+COPY node/stream-server.js node/stream-server-config.js node/
 
 EXPOSE 6080
 
-CMD ["node", "--watch", "src/stream-server.js"]
+CMD ["node", "--watch", "node/stream-server.js"]
 
 # ============================================================
 # PROD: minimal production image
@@ -28,7 +28,7 @@ FROM base AS prod
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev && npm cache clean --force
 
-COPY src/stream-server.js src/stream-server-config.js src/
+COPY node/stream-server.js node/stream-server-config.js node/
 
 RUN addgroup -S -g 10001 stream \
     && adduser -S -D -H -u 10001 -G stream stream
@@ -36,4 +36,4 @@ USER stream
 
 EXPOSE 6080
 
-CMD ["node", "src/stream-server.js"]
+CMD ["node", "node/stream-server.js"]

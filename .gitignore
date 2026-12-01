@@ -1,5 +1,11 @@
+# Rust
+/target
+/.cargo/config.local.toml
+
 # Node
 /node_modules
+/.vite
+/bootstrap/ssr
 
 # Runner data
 /data/*
@@ -15,7 +21,7 @@
 /storage/framework/views/*
 /bootstrap/cache/*
 /bootstrap/nodal-compiler/*
-/src/flows/*
+/node/flows/*
 
 # Environment
 .env

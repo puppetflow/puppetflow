@@ -7,9 +7,9 @@ export default tseslint.config(
         ignores: [
             'public/**', 'vendor/**', 'node_modules/**', 'bootstrap/**', 'storage/**',
             // Local CLI flows (gitignored user code)
-            'src/flows/**',
-            // Generated artifact (built from src/runtime/ fragments)
-            'src/sandbox/run-header.js',
+            'node/flows/**',
+            // Generated artifact (built from node/runtime/ fragments)
+            'node/sandbox/run-header.js',
         ],
     },
     js.configs.recommended,
@@ -21,7 +21,7 @@ export default tseslint.config(
         },
     },
     {
-        files: ['src/**/*.js', 'main.js', 'scripts/**/*.mjs'],
+        files: ['node/**/*.js', 'main.js', 'scripts/**/*.mjs'],
         languageOptions: {
             globals: {
                 Buffer: 'readonly',
@@ -49,11 +49,11 @@ export default tseslint.config(
     },
     {
         // Runtime fragments share one lexical scope: they are concatenated into
-        // src/sandbox/run-header.js and injected inside the async IIFE built by run.js.
+        // node/sandbox/run-header.js and injected inside the async IIFE built by run.js.
         // Cross-fragment symbols are therefore declared as globals, and unused-vars
         // is off because most definitions are consumed by other fragments or by
         // user flow code.
-        files: ['src/runtime/**/*.js'],
+        files: ['node/runtime/**/*.js'],
         languageOptions: {
             globals: {
                 // Browser context (inside $page.evaluate callbacks)

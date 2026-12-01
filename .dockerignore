@@ -5,7 +5,7 @@
 
 # Puppeteer runner data
 /data/*
-/src/flows/*
+/node/flows/*
 
 # Laravel
 /vendor

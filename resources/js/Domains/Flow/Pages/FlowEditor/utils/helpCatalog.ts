@@ -6,7 +6,7 @@ import type {
     NodalSelectOption,
     SiteUrlContextDef,
 } from '@/Domains/Flow/Pages/FlowEditor/types';
-import runHeaderRaw from '@/../../src/sandbox/run-header.js?raw';
+import runHeaderRaw from '@/../../node/sandbox/run-header.js?raw';
 import { nodalOutputToTypeScript } from './outputPreview';
 
 export function parseHelpEntries(raw: string): HelpEntryDef[] {

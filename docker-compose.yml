@@ -136,8 +136,8 @@ services:
     ports:
       - "6080:6080"
     volumes:
-      - ./src/stream-server.js:/app/src/stream-server.js
-      - ./src/stream-server-config.js:/app/src/stream-server-config.js
+      - ./node/stream-server.js:/app/node/stream-server.js
+      - ./node/stream-server-config.js:/app/node/stream-server-config.js
       - ./package.json:/app/package.json
       - ./package-lock.json:/app/package-lock.json
     env_file:

@@ -78,7 +78,7 @@ final class PuppeteerRunspaceBootstrapper
         if (! is_dir($srcDir)) {
             mkdir($srcDir, 0775, true);
         }
-        foreach (glob(base_path('src/sandbox/*.js')) ?: [] as $file) {
+        foreach (glob(base_path('node/sandbox/*.js')) ?: [] as $file) {
             copy($file, "{$srcDir}/".basename($file));
         }
 

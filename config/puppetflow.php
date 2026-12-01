@@ -12,7 +12,7 @@ return [
 
     'execution_dir' => env('FLOW_EXECUTION_DIR', 'data/execution'),
 
-    'cli_flows_dir' => env('FLOW_CLI_FLOWS_DIR', 'src/flows'),
+    'cli_flows_dir' => env('FLOW_CLI_FLOWS_DIR', 'node/flows'),
 
     'screencast_quality' => (int) env('FLOW_RUN_SCREENCAST_QUALITY', 60),
 

@@ -1,4 +1,4 @@
-// GENERATED FILE - built from src/runtime/ fragments by scripts/build-runtime.mjs.
+// GENERATED FILE - built from node/runtime/ fragments by scripts/build-runtime.mjs.
 // Do not edit directly: edit the fragments and run "npm run build:runtime".
 
 const fs = require('fs');

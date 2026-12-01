@@ -72,7 +72,7 @@ module.exports = async function(appDir, flowId, quiet) {
     try { removeRuntimeDirectory(chromeUserDataDir, { recursive: true, force: true }); } catch (_) {}
   };
 
-  // Companion files live next to run.js, both in the repo (src/sandbox/)
+  // Companion files live next to run.js, both in the repo (node/sandbox/)
   // and in the per-run sandbox copy ({sandboxDir}/src/).
   const runHeader = fs.readFileSync(`${__dirname}/run-header.js`, 'utf8');
   // CDP transport that hides the Runtime-domain side effects Puppeteer would
@@ -175,7 +175,7 @@ module.exports = async function(appDir, flowId, quiet) {
   const runPayloadPath = process.env.RUN_PAYLOAD_PATH;
   const nodeBody = runPayloadPath
     ? fs.readFileSync(runPayloadPath, 'utf8')
-    : fs.readFileSync(`${appDir}/${process.env.FLOW_CLI_FLOWS_DIR || 'src/flows'}/${flowId}/nodeBody.js`, 'utf8');
+    : fs.readFileSync(`${appDir}/${process.env.FLOW_CLI_FLOWS_DIR || 'node/flows'}/${flowId}/nodeBody.js`, 'utf8');
   delete process.env.RUN_PAYLOAD_PATH;
   delete process.env.RUN_ERROR_PATH;
   delete process.env.FLOW_CLI_FLOWS_DIR;

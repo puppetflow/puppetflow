@@ -1,5 +1,5 @@
 
-const $puppetflowRun = require('./src/sandbox/run.js');
+const $puppetflowRun = require('./node/sandbox/run.js');
 const fs = require('fs');
 const argv = process.argv.slice(2);
 const quiet = argv.includes('-q') || argv.includes('--quiet');
