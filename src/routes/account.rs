@@ -1,20 +1,23 @@
 use laravel::prelude::*;
 
-pub fn public(_route: &mut Router) {
-    // GET    /uploads/{*path}            uploads.show               UploadController (invokable)
+use crate::http::handlers::account::{api_keys, profile, upload};
+use crate::http::handlers::dashboard;
+
+pub fn public(route: &mut Router) {
+    route.get("/uploads/{*path}", upload::show);
 }
 
-pub fn web(_route: &mut Router) {
-    // GET    /                           dashboard                  DashboardController (invokable)
-    // GET    /profile                    profile                    User\ProfileController@show
-    // PUT    /profile                    profile.update             User\ProfileController@update
-    // PATCH  /profile/preference         profile.preference         User\ProfileController@updatePreference
-    // PATCH  /profile/onboarding         profile.onboarding         User\ProfileController@updateOnboarding
-    // DELETE /profile/onboarding         profile.onboarding.reset   User\ProfileController@resetOnboarding
-    // PUT    /profile/password           profile.password           User\ProfileController@updatePassword
-    // PUT    /profile/icon               profile.icon               User\ProfileController@updateIcon
-    // POST   /profile/avatar             profile.avatar             User\ProfileController@updateAvatar
-    // DELETE /profile/avatar             profile.avatar.destroy     User\ProfileController@destroyAvatar
-    // POST   /api-keys                   api-keys.store             User\ApiKeyController@store
-    // DELETE /api-keys/{apiKey}          api-keys.destroy           User\ApiKeyController@destroy
+pub fn web(route: &mut Router) {
+    route.get("/", dashboard::show);
+    route.get("/profile", profile::show);
+    route.put("/profile", profile::update);
+    route.patch("/profile/preference", profile::update_preference);
+    route.patch("/profile/onboarding", profile::update_onboarding);
+    route.delete("/profile/onboarding", profile::reset_onboarding);
+    route.put("/profile/password", profile::update_password);
+    route.put("/profile/icon", profile::update_icon);
+    route.post("/profile/avatar", profile::update_avatar);
+    route.delete("/profile/avatar", profile::destroy_avatar);
+    route.post("/api-keys", api_keys::store);
+    route.delete("/api-keys/{api_key}", api_keys::destroy);
 }

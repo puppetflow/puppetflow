@@ -1,39 +1,60 @@
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-pub fn authenticated(_route: &mut Router) {
-    // POST   /leave-impersonate                               impersonate.leave                          Admin\UserController@leaveImpersonate
+use crate::http::handlers::admin::{settings, users, workspaces};
+use crate::proprietary::http::handlers::admin::whitelabel;
+
+pub fn authenticated(route: &mut Router) {
+    route.post("/leave-impersonate", users::leave_impersonate);
 }
 
 /// Under `/admin`, for instance administrators.
-pub fn web(_route: &mut Router) {
-    // DELETE /users/bulk-delete                               admin.users.bulk-delete                    Admin\UserController@destroyBatch
-    // GET    /users                                           admin.users.index                          Admin\UserController@index
-    // POST   /users                                           admin.users.store                          Admin\UserController@store
-    // PUT|PATCH /users/{user}                                 admin.users.update                         Admin\UserController@update
-    // DELETE /users/{user}                                    admin.users.destroy                        Admin\UserController@destroy
-    // POST   /registration-requests/{registrationRequest}/approve  admin.registration-requests.approve  Admin\UserController@approveRegistrationRequest
-    // DELETE /registration-requests/{registrationRequest}     admin.registration-requests.reject         Admin\UserController@rejectRegistrationRequest
-    // POST   /users/{user}/impersonate                        admin.users.impersonate                    Admin\UserController@impersonate
-    // GET    /users-search                                    admin.users.search                         Admin\UserController@search
-    // GET    /workspaces                                      admin.workspaces                           Admin\WorkspaceController@index
-    // POST   /workspaces                                      admin.workspaces.store                     Admin\WorkspaceController@store
-    // PUT    /workspaces/{workspace}                          admin.workspaces.update                    Admin\WorkspaceController@update
-    // DELETE /workspaces/{workspace}                          admin.workspaces.destroy                   Admin\WorkspaceController@destroy
-    // PUT    /workspaces/{workspace}/transfer-ownership       admin.workspaces.transfer-ownership        Admin\WorkspaceController@transferOwnership
-    // GET    /server                                          admin.server                               Admin\SettingsController@index
-    // PUT    /server                                          admin.server.update                        Admin\SettingsController@update
-    // POST   /server/magic-link/challenge                     admin.server.magic-link.challenge          Admin\SettingsController@requestMagicLinkChallenge  [Throttle::per_minute(10)]
-    // PUT    /server/magic-link                               admin.server.magic-link.confirm            Admin\SettingsController@confirmMagicLinkChallenge  [Throttle::per_minute(20)]
-    // POST   /server/license/ping                             admin.server.license.ping                  Admin\SettingsController@pingLicense
-    // PUT    /server/branding                                 admin.server.branding.update               Admin\WhitelabelController@update (proprietary)
-    // POST   /server/branding/logo                            admin.server.branding.logo.upload          Admin\WhitelabelController@uploadLogo (proprietary)
-    // DELETE /server/branding/logo                            admin.server.branding.logo.destroy         Admin\WhitelabelController@destroyLogo (proprietary)
-    // DELETE /server/branding                                 admin.server.branding.reset                Admin\WhitelabelController@reset (proprietary)
+pub fn web(route: &mut Router) {
+    route.delete("/users/bulk-delete", users::destroy_batch);
+    route.get("/users", users::index);
+    route.post("/users", users::store);
+    route.put("/users/{user}", users::update);
+    route.patch("/users/{user}", users::update);
+    route.delete("/users/{user}", users::destroy);
+    route.post(
+        "/registration-requests/{registration_request}/approve",
+        users::approve_registration_request,
+    );
+    route.delete(
+        "/registration-requests/{registration_request}",
+        users::reject_registration_request,
+    );
+    route.post("/users/{user}/impersonate", users::impersonate);
+    route.get("/users-search", users::search);
+
+    route.get("/workspaces", workspaces::index);
+    route.post("/workspaces", workspaces::store);
+    route.put("/workspaces/{workspace}", workspaces::update);
+    route.delete("/workspaces/{workspace}", workspaces::destroy);
+    route.put(
+        "/workspaces/{workspace}/transfer-ownership",
+        workspaces::transfer_ownership,
+    );
+
+    route.get("/server", settings::index);
+    route.put("/server", settings::update);
+    route
+        .post("/server/magic-link/challenge", settings::request_magic_link_challenge)
+        .middleware(Throttle::per_minute(10));
+    route
+        .put("/server/magic-link", settings::confirm_magic_link_challenge)
+        .middleware(Throttle::per_minute(20));
+    route.post("/server/license/ping", settings::ping_license);
+
+    route.put("/server/branding", whitelabel::update);
+    route.post("/server/branding/logo", whitelabel::upload_logo);
+    route.delete("/server/branding/logo", whitelabel::destroy_logo);
+    route.delete("/server/branding", whitelabel::reset);
 }
 
 /// Under `/admin`, only when the license isn't managed by the instance operator.
-pub fn license(_route: &mut Router) {
-    // POST   /server/license                                  admin.server.license.upload                Admin\SettingsController@uploadLicense
-    // GET    /server/license/download                         admin.server.license.download              Admin\SettingsController@downloadLicense
-    // DELETE /server/license                                  admin.server.license.delete                Admin\SettingsController@deleteLicense
+pub fn license(route: &mut Router) {
+    route.post("/server/license", settings::upload_license);
+    route.get("/server/license/download", settings::download_license);
+    route.delete("/server/license", settings::delete_license);
 }

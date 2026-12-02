@@ -1,24 +1,34 @@
 // Licensed under the Puppetflow Proprietary License. See LICENSE_PROPRIETARY.md.
 
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-pub fn public(_route: &mut Router) {
-    // GET    /sso/saml/login                 sso.saml.login           Auth\SsoAuthController@samlRedirect
-    // POST   /sso/saml/acs                   sso.saml.acs             Auth\SsoAuthController@samlAcs
-    // GET    /sso/saml/metadata              sso.saml.metadata        Auth\SsoAuthController@samlMetadata
-    // POST   /sso/ldap/login                 sso.ldap.login           Auth\SsoAuthController@ldapLogin  [Throttle::per_minute(10)]
+use crate::proprietary::http::handlers::admin::sso as admin_sso;
+use crate::proprietary::http::handlers::auth::sso;
+
+pub fn public(route: &mut Router) {
+    route.get("/sso/saml/login", sso::saml_redirect);
+    route
+        .post("/sso/saml/acs", sso::saml_acs)
+        .without_middleware::<PreventRequestForgery>();
+    route.get("/sso/saml/metadata", sso::saml_metadata);
+    route
+        .post("/sso/ldap/login", sso::ldap_login)
+        .middleware(Throttle::per_minute(10));
 }
 
-pub fn authenticated(_route: &mut Router) {
-    // GET    /profile/sso/saml/link          profile.sso.saml.link    Auth\SsoAuthController@samlLink
-    // POST   /profile/sso/ldap/link          profile.sso.ldap.link    Auth\SsoAuthController@ldapLink  [Throttle::per_minute(10)]
-    // DELETE /profile/sso/{type}             profile.sso.unlink       Auth\SsoAuthController@unlink
+pub fn authenticated(route: &mut Router) {
+    route.get("/profile/sso/saml/link", sso::saml_link);
+    route
+        .post("/profile/sso/ldap/link", sso::ldap_link)
+        .middleware(Throttle::per_minute(10));
+    route.delete("/profile/sso/{type}", sso::unlink);
 }
 
 /// Under `/admin`, for instance administrators.
-pub fn admin(_route: &mut Router) {
-    // PUT    /server/sso/{type}              admin.server.sso.update  Admin\SsoController@update
-    // POST   /server/sso/{type}/test         admin.server.sso.test    Admin\SsoController@test
-    // PATCH  /server/sso/{type}              admin.server.sso.toggle  Admin\SsoController@toggle
-    // DELETE /server/sso/{type}              admin.server.sso.destroy Admin\SsoController@destroy
+pub fn admin(route: &mut Router) {
+    route.put("/server/sso/{type}", admin_sso::update);
+    route.post("/server/sso/{type}/test", admin_sso::test);
+    route.patch("/server/sso/{type}", admin_sso::toggle);
+    route.delete("/server/sso/{type}", admin_sso::destroy);
 }
