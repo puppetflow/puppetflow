@@ -1,21 +1,32 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /snippets                                            snippets.index                Snippet\SnippetController@index
-    // GET    /snippets/suggestions                                snippets.suggestions          Snippet\SnippetController@suggestions
-    // GET    /snippets/groups                                     snippets.groups               Snippet\SnippetController@groups
-    // POST   /snippets/export                                     snippets.export               Snippet\SnippetController@export
-    // POST   /snippets                                            snippets.store                Snippet\SnippetController@store
-    // DELETE /snippets/bulk-delete                                snippets.bulk-delete          Snippet\SnippetController@destroyBatch
-    // PUT    /snippets/{snippet}                                  snippets.update               Snippet\SnippetController@update
-    // POST   /snippets/{snippet}/publish                          snippets.publish              Snippet\SnippetController@publish
-    // POST   /snippets/{snippet}/unpublish                        snippets.unpublish            Snippet\SnippetController@unpublish
-    // GET    /snippets/{snippet}/versions                         snippets.versions.index       Snippet\SnippetVersionController@index
-    // GET    /snippets/{snippet}/versions/{snippetVersion}        snippets.versions.show        Snippet\SnippetVersionController@show
-    // POST   /snippets/{snippet}/versions/{snippetVersion}/restore  snippets.versions.restore   Snippet\SnippetVersionController@restore
-    // POST   /snippets/{snippet}/versions/{snippetVersion}/publish  snippets.versions.publish   Snippet\SnippetVersionController@publish
-    // DELETE /snippets/{snippet}                                  snippets.destroy              Snippet\SnippetController@destroy
-    // GET    /snippets/{snippet}/usages                           snippets.usages               Snippet\SnippetController@usages
-    // POST   /snippets/{snippet}/library-check-update             snippets.library.checkUpdate  Snippet\SnippetController@checkLibrarySourceUpdate
-    // POST   /snippets/{snippet}/library-update                   snippets.library.update       Snippet\SnippetController@updateLibrarySource
+use crate::http::handlers::snippets::{self, versions};
+
+pub fn web(route: &mut Router) {
+    route.get("/snippets", snippets::index);
+    route.get("/snippets/suggestions", snippets::suggestions);
+    route.get("/snippets/groups", snippets::groups);
+    route.post("/snippets/export", snippets::export);
+    route.post("/snippets", snippets::store);
+    route.delete("/snippets/bulk-delete", snippets::destroy_batch);
+    route.put("/snippets/{snippet}", snippets::update);
+    route.post("/snippets/{snippet}/publish", snippets::publish);
+    route.post("/snippets/{snippet}/unpublish", snippets::unpublish);
+    route.get("/snippets/{snippet}/versions", versions::index);
+    route.get("/snippets/{snippet}/versions/{snippet_version}", versions::show);
+    route.post(
+        "/snippets/{snippet}/versions/{snippet_version}/restore",
+        versions::restore,
+    );
+    route.post(
+        "/snippets/{snippet}/versions/{snippet_version}/publish",
+        versions::publish,
+    );
+    route.delete("/snippets/{snippet}", snippets::destroy);
+    route.get("/snippets/{snippet}/usages", snippets::usages);
+    route.post(
+        "/snippets/{snippet}/library-check-update",
+        snippets::check_library_source_update,
+    );
+    route.post("/snippets/{snippet}/library-update", snippets::update_library_source);
 }

@@ -1,14 +1,19 @@
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /ai-models                       ai-models.index          AiModel\AiModelController@index
-    // GET    /ai-models/suggestions           ai-models.suggestions    AiModel\AiModelController@suggestions
-    // GET    /ai-models/setup-status          ai-models.setup-status   AiModel\AiModelController@setupStatus
-    // GET    /ai-models/discover              ai-models.discover       AiModel\AiModelController@discover  [Throttle::per_minute(30)]
-    // POST   /ai-models                       ai-models.store          AiModel\AiModelController@store
-    // DELETE /ai-models/bulk-delete           ai-models.bulk-delete    AiModel\AiModelController@destroyBatch
-    // GET    /ai-models/{aiModel}             ai-models.show           AiModel\AiModelController@show
-    // PUT    /ai-models/{aiModel}             ai-models.update         AiModel\AiModelController@update
-    // DELETE /ai-models/{aiModel}             ai-models.destroy        AiModel\AiModelController@destroy
-    // GET    /ai-models/{aiModel}/usages      ai-models.usages         AiModel\AiModelController@usages
+use crate::http::handlers::ai_models;
+
+pub fn web(route: &mut Router) {
+    route.get("/ai-models", ai_models::index);
+    route.get("/ai-models/suggestions", ai_models::suggestions);
+    route.get("/ai-models/setup-status", ai_models::setup_status);
+    route
+        .get("/ai-models/discover", ai_models::discover)
+        .middleware(Throttle::per_minute(30));
+    route.post("/ai-models", ai_models::store);
+    route.delete("/ai-models/bulk-delete", ai_models::destroy_batch);
+    route.get("/ai-models/{ai_model}", ai_models::show);
+    route.put("/ai-models/{ai_model}", ai_models::update);
+    route.delete("/ai-models/{ai_model}", ai_models::destroy);
+    route.get("/ai-models/{ai_model}/usages", ai_models::usages);
 }
