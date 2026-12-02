@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /api/docs                       api.docs         Api\ApiDocController@ui
-    // GET    /api/docs/openapi.json          api.docs.spec    Api\ApiDocController@spec
+pub fn web(route: &mut Router) {
+    route.get("/api/docs", crate::http::handlers::api_docs::ui);
+    route.get("/api/docs/openapi.json", crate::http::handlers::api_docs::spec);
 }
 
 /// Under `/api/v1`, authenticated by API key (`Auth<User>` / `Authenticated<User>` work as usual).
