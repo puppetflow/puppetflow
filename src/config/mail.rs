@@ -22,8 +22,7 @@ fn mail(env: &Env) -> Mail {
         MailerConfig::custom("smtp").settings(SmtpSettings::from_env(env)),
     )
     .add_mailer("array", MailerConfig::Log)
-    .add_mailer("failover", MailerConfig::failover(["smtp", "log"]))
-    .add_mailer("roundrobin", MailerConfig::failover(["ses", "postmark"]));
+    .add_mailer("failover", MailerConfig::failover(["smtp", "log"]));
 
     mail
 }

@@ -1,0 +1,78 @@
+use laravel::http::{Request, StatusCode};
+use laravel::inertia::props;
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::config::puppetflow::Puppetflow;
+use crate::http::flash::FlashMessage;
+
+const ERROR_PAGE: &str = "Dashboard/ErrorPage";
+
+const ERROR_PAGE_STATUSES: [u16; 4] = [403, 404, 500, 503];
+
+/// A production run refused because the subscription cycle's run quota is used up.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RunQuotaExceeded(pub String);
+
+/// A `{{variable}}` that the user triggering a run can't resolve.
+#[derive(Debug, thiserror::Error)]
+#[error("Variable '{key}' is missing or unavailable to the user triggering this run.")]
+pub struct UnresolvedVariable {
+    pub key: String,
+}
+
+pub fn render_run_quota_exceeded(error: &RunQuotaExceeded, request: &Request, _: StatusCode) -> Option<Response> {
+    Some(message_or_back(
+        request,
+        StatusCode::TOO_MANY_REQUESTS,
+        error.to_string(),
+    ))
+}
+
+pub fn render_unresolved_variable(error: &UnresolvedVariable, request: &Request, _: StatusCode) -> Option<Response> {
+    Some(message_or_back(
+        request,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        error.to_string(),
+    ))
+}
+
+/// Renders 403, 404, 500 and 503 errors of browser requests with the dashboard's error page.
+pub fn render_error_page(response: Response, _error: &laravel::Error, request: &Request) -> Response {
+    let status = response.status();
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
+        return message_or_back(request, status, post_too_large_message());
+    }
+    if request.expects_json() || request.session().is_err() || !ERROR_PAGE_STATUSES.contains(&status.as_u16()) {
+        return response;
+    }
+    let Some(inertia) = request.inertia() else {
+        return response;
+    };
+
+    (status, inertia.render(ERROR_PAGE, props! { status => status.as_u16() })).into_response()
+}
+
+fn post_too_large_message() -> String {
+    format!(
+        "The upload request exceeds the PHP post_max_size limit of {}.",
+        max_request_bytes(&laravel::config().section::<Puppetflow>().media)
+    )
+}
+
+/// The largest request body: twenty files of the largest upload, plus a megabyte for the form.
+pub fn max_request_bytes(media: &crate::config::puppetflow::Media) -> usize {
+    usize::try_from(media.max_upload_bytes)
+        .unwrap_or_default()
+        .saturating_mul(20)
+        .saturating_add(1_048_576)
+}
+
+fn message_or_back(request: &Request, status: StatusCode, message: String) -> Response {
+    if request.expects_json() {
+        return (status, Json(json!({ "message": message }))).into_response();
+    }
+
+    Redirect::back().with_error(message).into_response()
+}
