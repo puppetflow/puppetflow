@@ -1,22 +1,27 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /data-tables                                         data-tables.index           DataTable\DataTableController@index
-    // POST   /data-tables                                         data-tables.store           DataTable\DataTableController@store
-    // DELETE /data-tables/bulk-delete                             data-tables.destroyBatch    DataTable\DataTableController@destroyBatch
-    // GET    /data-tables/{dataTable}                             data-tables.show            DataTable\DataTableController@show
-    // PUT    /data-tables/{dataTable}                             data-tables.update          DataTable\DataTableController@update
-    // DELETE /data-tables/{dataTable}                             data-tables.destroy         DataTable\DataTableController@destroy
-    // POST   /data-tables/{dataTable}/export                      data-tables.export          DataTable\DataTableController@downloadExport
-    // POST   /data-tables/{dataTable}/columns                     data-tables.columns.store   DataTable\DataTableColumnController@store
-    // PUT    /data-tables/{dataTable}/columns/reorder             data-tables.columns.reorder DataTable\DataTableColumnController@reorder
-    // PUT    /data-tables/{dataTable}/columns/{dataTableColumn}   data-tables.columns.update  DataTable\DataTableColumnController@update
-    // DELETE /data-tables/{dataTable}/columns/{dataTableColumn}   data-tables.columns.destroy DataTable\DataTableColumnController@destroy
-    // GET    /data-tables/{dataTable}/rows                        data-tables.rows.index      DataTable\DataTableRowController@index
-    // POST   /data-tables/{dataTable}/rows                        data-tables.rows.store      DataTable\DataTableRowController@store
-    // POST   /data-tables/{dataTable}/rows/import                 data-tables.rows.import     DataTable\DataTableRowController@import
-    // DELETE /data-tables/{dataTable}/rows/bulk-delete            data-tables.rows.destroyBatch DataTable\DataTableRowController@destroyBatch
-    // PUT    /data-tables/{dataTable}/rows/{rowId}                data-tables.rows.update     DataTable\DataTableRowController@update
-    // DELETE /data-tables/{dataTable}/rows/{rowId}                data-tables.rows.destroy    DataTable\DataTableRowController@destroy
-    // GET    /flows/{flow}/data-table-resources                   flows.data-table-resources  DataTable\DataTableResourceController (invokable)
+use crate::http::handlers::data_tables::{columns, resources, rows, tables};
+
+pub fn web(route: &mut Router) {
+    route.get("/data-tables", tables::index);
+    route.post("/data-tables", tables::store);
+    route.delete("/data-tables/bulk-delete", tables::destroy_batch);
+    route.get("/data-tables/{data_table}", tables::show);
+    route.put("/data-tables/{data_table}", tables::update);
+    route.delete("/data-tables/{data_table}", tables::destroy);
+    route.post("/data-tables/{data_table}/export", tables::download_export);
+    route.post("/data-tables/{data_table}/columns", columns::store);
+    route.put("/data-tables/{data_table}/columns/reorder", columns::reorder);
+    route.put("/data-tables/{data_table}/columns/{data_table_column}", columns::update);
+    route.delete(
+        "/data-tables/{data_table}/columns/{data_table_column}",
+        columns::destroy,
+    );
+    route.get("/data-tables/{data_table}/rows", rows::index);
+    route.post("/data-tables/{data_table}/rows", rows::store);
+    route.post("/data-tables/{data_table}/rows/import", rows::import);
+    route.delete("/data-tables/{data_table}/rows/bulk-delete", rows::destroy_batch);
+    route.put("/data-tables/{data_table}/rows/{row_id}", rows::update);
+    route.delete("/data-tables/{data_table}/rows/{row_id}", rows::destroy);
+    route.get("/flows/{flow}/data-table-resources", resources::index);
 }

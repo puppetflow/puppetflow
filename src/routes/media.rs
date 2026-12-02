@@ -1,24 +1,30 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /media-library                                       media.index             Media\MediaAssetController@index
-    // GET    /media-library/suggestions                           media.suggestions       Media\MediaAssetController@suggestions
-    // GET    /media-library/picker                                media.picker            Media\MediaAssetController@picker
-    // POST   /media-library/files                                 media.store             Media\MediaAssetController@store
-    // POST   /media-library/uploads                               media.uploads.initiate  Media\MediaAssetController@initiateUpload
-    // POST   /media-library/uploads/{reservation}/complete        media.uploads.complete  Media\MediaAssetController@completeUpload
-    // DELETE /media-library/uploads/{reservation}                 media.uploads.cancel    Media\MediaAssetController@cancelUpload
-    // POST   /media-library/batch-delete                          media.destroyBatch      Media\MediaAssetController@destroyBatch
-    // PATCH  /media-library/media/{mediaAsset}/move               media.move              Media\MediaAssetController@move
-    // PATCH  /media-library/media/{mediaAsset}                    media.update            Media\MediaAssetController@update
-    // GET    /media-library/media/{mediaAsset}/content            media.content           Media\MediaAssetController@content
-    // PATCH  /media-library/media/{mediaAsset}/content            media.content.update    Media\MediaAssetController@updateContent
-    // GET    /media-library/media/{mediaAsset}/download           media.download          Media\MediaAssetController@download
-    // GET    /media-library/media/{mediaAsset}/preview            media.preview           Media\MediaAssetController@preview
-    // GET    /media-library/media/{mediaAsset}/thumbnail          media.thumbnail         Media\MediaAssetController@thumbnail
-    // DELETE /media-library/media/{mediaAsset}                    media.destroy           Media\MediaAssetController@destroy
-    // POST   /media-library/folders                               media-folders.store     Media\MediaFolderController@store
-    // PUT|PATCH /media-library/folders/{mediaFolder}              media-folders.update    Media\MediaFolderController@update
-    // PATCH  /media-library/folders/{mediaFolder}/move            media-folders.move      Media\MediaFolderController@move
-    // DELETE /media-library/folders/{mediaFolder}                 media-folders.destroy   Media\MediaFolderController@destroy
+use crate::http::handlers::media::{assets, folders, uploads};
+
+pub fn web(route: &mut Router) {
+    route.get("/media-library", assets::index);
+    route.get("/media-library/suggestions", assets::suggestions);
+    route.get("/media-library/picker", assets::picker);
+    route.post("/media-library/files", assets::store);
+    route.post("/media-library/uploads", uploads::initiate);
+    route.post(
+        "/media-library/uploads/{storage_upload_reservation}/complete",
+        uploads::complete,
+    );
+    route.delete("/media-library/uploads/{storage_upload_reservation}", uploads::cancel);
+    route.post("/media-library/batch-delete", assets::destroy_batch);
+    route.patch("/media-library/media/{media_asset}/move", assets::r#move);
+    route.patch("/media-library/media/{media_asset}", assets::update);
+    route.get("/media-library/media/{media_asset}/content", assets::content);
+    route.patch("/media-library/media/{media_asset}/content", assets::update_content);
+    route.get("/media-library/media/{media_asset}/download", assets::download);
+    route.get("/media-library/media/{media_asset}/preview", assets::preview);
+    route.get("/media-library/media/{media_asset}/thumbnail", assets::thumbnail);
+    route.delete("/media-library/media/{media_asset}", assets::destroy);
+    route.post("/media-library/folders", folders::store);
+    route.put("/media-library/folders/{media_folder}", folders::update);
+    route.patch("/media-library/folders/{media_folder}", folders::update);
+    route.patch("/media-library/folders/{media_folder}/move", folders::r#move);
+    route.delete("/media-library/folders/{media_folder}", folders::destroy);
 }
