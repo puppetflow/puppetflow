@@ -1,8 +1,14 @@
+use http::header::CONTENT_TYPE;
+use http::{Extensions, HeaderMap, StatusCode, Version};
 use laravel::config::{Config, Section};
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::MiddlewareConfig;
-use laravel::http::middleware::{LimitBody, LimitUploads, PreventRequestForgery, TrimStrings};
+use laravel::http::layer;
+use laravel::http::middleware::{LimitBody, LimitUploads, PreventRequestForgery, Timeout, TrimStrings};
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
+use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{Predicate, SizeAbove};
 
 use crate::config::puppetflow::Puppetflow;
 use crate::http::errors;
@@ -82,6 +88,14 @@ fn configure_middleware(middleware: &mut MiddlewareConfig, config: &Config) {
         .append(add_security_headers)
         .append(LimitBody::bytes(max_request_bytes))
         .append(LimitUploads::bytes(max_request_bytes))
+        .append(Timeout::after(300.seconds()))
+        .append(layer(
+            CompressionLayer::new()
+                .no_br()
+                .no_deflate()
+                .no_zstd()
+                .compress_when(SizeAbove::new(256).and(compressible_content_type)),
+        ))
         .web(|web| {
             web.append(share_session_with_policies)
                 .append(ensure_valid_license)
@@ -93,4 +107,31 @@ fn configure_middleware(middleware: &mut MiddlewareConfig, config: &Config) {
         .api(|api| {
             api.append(ensure_valid_license);
         });
+}
+
+const COMPRESSIBLE_CONTENT_TYPES: [&str; 11] = [
+    "text/html",
+    "application/javascript",
+    "application/json",
+    "application/xml",
+    "application/rss+xml",
+    "text/css",
+    "text/javascript",
+    "text/plain",
+    "text/xml",
+    "image/svg+xml",
+    "application/x-javascript",
+];
+
+fn compressible_content_type(
+    _status: StatusCode,
+    _version: Version,
+    headers: &HeaderMap,
+    _extensions: &Extensions,
+) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|mime| COMPRESSIBLE_CONTENT_TYPES.contains(&mime.trim().to_ascii_lowercase().as_str()))
 }
