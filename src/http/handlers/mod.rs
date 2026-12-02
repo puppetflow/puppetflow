@@ -14,3 +14,8 @@ pub mod notification_channels;
 pub mod snippets;
 pub mod variables;
 pub mod workspaces;
+pub mod runner;
+pub mod runs;
+pub mod api_docs;
+pub mod mcp;
+pub mod public_api;

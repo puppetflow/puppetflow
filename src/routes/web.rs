@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use crate::http::middleware::{authenticate, ensure_admin, ensure_workspace_access};
 use crate::routes::{
     RouteSettings, account, admin, ai_models, auth, data_tables, flows, integrations, library, licensing, mailboxes,
-    mcp, media, notification_channels, public_api, snippets, sso, variables, workspaces,
+    mcp, media, notification_channels, public_api, runs, snippets, sso, variables, workspaces,
 };
 
 pub fn routes(route: &mut Router, settings: RouteSettings) {
@@ -35,6 +35,7 @@ pub fn routes(route: &mut Router, settings: RouteSettings) {
             media::web(route);
             library::web(route);
             flows::web(route);
+            runs::web(route);
             variables::web(route);
             ai_models::web(route);
             mcp::web(route);

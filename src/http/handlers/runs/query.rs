@@ -1,0 +1,116 @@
+use serde_json::{Map, Value};
+
+use crate::support::coerce;
+
+/// The query string as PHP decodes it (`a[]=1&b[k]=2`), after Laravel's `TrimStrings` and
+/// `ConvertEmptyStringsToNull` middleware.
+pub fn input(query: Option<&str>) -> Value {
+    let mut input = Value::Object(Map::new());
+    for pair in query.unwrap_or_default().split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = decode(key);
+        let value = coerce::trim(&decode(value)).to_owned();
+        let value = if value.is_empty() {
+            Value::Null
+        } else {
+            Value::String(value)
+        };
+
+        let (base, segments) = segments(&key);
+        if base.is_empty() {
+            continue;
+        }
+        let path: Vec<String> = std::iter::once(base).chain(segments).collect();
+        insert(&mut input, &path, value);
+    }
+
+    input
+}
+
+/// Decoded JSON input after Laravel's `TrimStrings` and `ConvertEmptyStringsToNull` middleware.
+pub fn normalize(value: Value) -> Value {
+    match value {
+        Value::String(text) => {
+            let trimmed = coerce::trim(&text);
+            if trimmed.is_empty() {
+                Value::Null
+            } else {
+                Value::String(trimmed.to_owned())
+            }
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
+        Value::Object(map) => Value::Object(map.into_iter().map(|(key, item)| (key, normalize(item))).collect()),
+        other => other,
+    }
+}
+
+fn decode(value: &str) -> String {
+    let value = value.replace('+', " ");
+    urlencoding::decode(&value).map_or(value.clone(), |decoded| decoded.into_owned())
+}
+
+/// `a[b][]` is `a` with the segments `b` and `` (an appended entry).
+fn segments(key: &str) -> (String, Vec<String>) {
+    let Some(open) = key.find('[') else {
+        return (key.to_owned(), Vec::new());
+    };
+    let base = key[..open].to_owned();
+    let mut segments = Vec::new();
+    let mut rest = &key[open..];
+    while let Some(stripped) = rest.strip_prefix('[') {
+        let Some(close) = stripped.find(']') else {
+            break;
+        };
+        segments.push(stripped[..close].to_owned());
+        rest = &stripped[close + 1..];
+    }
+
+    (base, segments)
+}
+
+fn insert(target: &mut Value, path: &[String], value: Value) {
+    let Some((segment, rest)) = path.split_first() else {
+        *target = value;
+        return;
+    };
+    if !coerce::is_array(target) {
+        *target = if segment.is_empty() {
+            Value::Array(Vec::new())
+        } else {
+            Value::Object(Map::new())
+        };
+    }
+    if let Value::Array(items) = target
+        && !segment.is_empty()
+    {
+        let map = std::mem::take(items)
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| (index.to_string(), item))
+            .collect();
+        *target = Value::Object(map);
+    }
+
+    let slot = match target {
+        Value::Array(items) => {
+            items.push(Value::Null);
+            items.last_mut()
+        }
+        Value::Object(map) => {
+            let key = if segment.is_empty() {
+                map.keys()
+                    .filter_map(|key| key.parse::<i64>().ok())
+                    .max()
+                    .map_or(0, |max| max + 1)
+                    .to_string()
+            } else {
+                segment.clone()
+            };
+            Some(map.entry(key).or_insert(Value::Null))
+        }
+        _ => None,
+    };
+    if let Some(slot) = slot {
+        insert(slot, rest, value);
+    }
+}

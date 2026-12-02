@@ -7,3 +7,4 @@ pub mod licensing;
 pub mod sso;
 pub mod whitelabel;
 pub mod workspace;
+pub mod runs;

@@ -4,12 +4,12 @@ use laravel::prelude::*;
 use crate::http::middleware::{
     authenticate_api_key, authenticate_mcp_oauth, authenticate_mcp_token, ensure_valid_license,
 };
-use crate::routes::{RouteSettings, flows, integrations, mcp, public_api, runner_api};
+use crate::routes::{RouteSettings, integrations, mcp, public_api, runner_api, runs};
 
 pub fn routes(route: &mut Router, settings: RouteSettings) {
     route
         .middleware(Throttle::per_minute(settings.trigger_rate_limit))
-        .group(flows::api);
+        .group(runs::api);
     mcp::api(route);
     route.prefix("/internal/runner").group(runner_api::api);
     route

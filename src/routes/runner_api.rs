@@ -1,19 +1,46 @@
 use laravel::prelude::*;
 
-/// Under `/api/internal/runner`. Each route takes `.middleware(authenticate_runner_capability(scope::X))` with
-/// `crate::http::middleware::{authenticate_runner_capability, runner_capability::scope}`; handlers read the run
-/// through the `RunnerCapability` extractor.
-pub fn api(_route: &mut Router) {
-    // POST   /mailbox/claim         internal.runner.mailbox.claim        Internal\MailboxRunMessageController@claim                [scope::MAILBOX_CLAIM]
-    // POST   /mailbox/renew         internal.runner.mailbox.renew        Internal\MailboxRunMessageController@renew                [scope::MAILBOX_RENEW]
-    // POST   /ai/execute            internal.runner.ai.execute           Internal\RuntimeAiController@execute                      [scope::AI_EXECUTE]
-    // POST   /mcp/tools             internal.runner.mcp.tools            Internal\RuntimeMcpController@tools                       [scope::MCP_TOOLS]
-    // POST   /mcp/call              internal.runner.mcp.call             Internal\RuntimeMcpController@call                        [scope::MCP_TOOLS]
-    // POST   /data-table/read       internal.runner.data-table.read      Internal\RuntimeDataTableController@read                  [scope::DATA_TABLE_READ]
-    // POST   /data-table/write      internal.runner.data-table.write     Internal\RuntimeDataTableController@write                 [scope::DATA_TABLE_WRITE]
-    // POST   /data-table/schema     internal.runner.data-table.schema    Internal\RuntimeDataTableController@schema                [scope::DATA_TABLE_SCHEMA]
-    // POST   /media/download        internal.runner.media.download       Internal\RuntimeMediaController@download                  [scope::MEDIA_READ]
-    // POST   /waiting/declare       internal.runner.waiting.declare      Internal\RunnerSignalController@declareWaiting            [scope::WAITING_DECLARE]
-    // POST   /waiting/consume       internal.runner.waiting.consume      Internal\RunnerSignalController@consumeContinuation       [scope::WAITING_CONSUME]
-    // POST   /waiting/clear         internal.runner.waiting.clear        Internal\RunnerSignalController@clearWaiting              [scope::WAITING_CLEAR]
+use crate::http::handlers::mcp::runtime as mcp;
+use crate::http::handlers::runner::{ai, data_tables, mailbox, media, signals};
+use crate::http::middleware::authenticate_runner_capability;
+use crate::http::middleware::runner_capability::scope;
+
+/// Under `/api/internal/runner`.
+pub fn api(route: &mut Router) {
+    route
+        .post("/mailbox/claim", mailbox::claim)
+        .middleware(authenticate_runner_capability(scope::MAILBOX_CLAIM));
+    route
+        .post("/mailbox/renew", mailbox::renew)
+        .middleware(authenticate_runner_capability(scope::MAILBOX_RENEW));
+    route
+        .post("/ai/execute", ai::execute)
+        .middleware(authenticate_runner_capability(scope::AI_EXECUTE));
+    route
+        .post("/mcp/tools", mcp::tools)
+        .middleware(authenticate_runner_capability(scope::MCP_TOOLS));
+    route
+        .post("/mcp/call", mcp::call)
+        .middleware(authenticate_runner_capability(scope::MCP_TOOLS));
+    route
+        .post("/data-table/read", data_tables::read)
+        .middleware(authenticate_runner_capability(scope::DATA_TABLE_READ));
+    route
+        .post("/data-table/write", data_tables::write)
+        .middleware(authenticate_runner_capability(scope::DATA_TABLE_WRITE));
+    route
+        .post("/data-table/schema", data_tables::schema)
+        .middleware(authenticate_runner_capability(scope::DATA_TABLE_SCHEMA));
+    route
+        .post("/media/download", media::download)
+        .middleware(authenticate_runner_capability(scope::MEDIA_READ));
+    route
+        .post("/waiting/declare", signals::declare_waiting)
+        .middleware(authenticate_runner_capability(scope::WAITING_DECLARE));
+    route
+        .post("/waiting/consume", signals::consume_continuation)
+        .middleware(authenticate_runner_capability(scope::WAITING_CONSUME));
+    route
+        .post("/waiting/clear", signals::clear_waiting)
+        .middleware(authenticate_runner_capability(scope::WAITING_CLEAR));
 }

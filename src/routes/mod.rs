@@ -15,6 +15,7 @@ pub mod media;
 pub mod notification_channels;
 pub mod public_api;
 pub mod runner_api;
+pub mod runs;
 pub mod snippets;
 pub mod sso;
 pub mod variables;
