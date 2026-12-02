@@ -1,15 +1,17 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /mailboxes                                mailboxes.index           Mailbox\MailboxController@index
-    // POST   /mailboxes                                mailboxes.store           Mailbox\MailboxController@store
-    // DELETE /mailboxes/bulk-delete                    mailboxes.bulk-delete     Mailbox\MailboxController@destroyBatch
-    // PUT    /mailboxes/{mailbox}                      mailboxes.update          Mailbox\MailboxController@update
-    // DELETE /mailboxes/{mailbox}                      mailboxes.destroy         Mailbox\MailboxController@destroy
-    // GET    /mailboxes/{mailbox}/watcher-usages       mailboxes.watcherUsages   Mailbox\MailboxController@watcherUsages
-    // GET    /mailboxes/{mailbox}/emails               mailbox.emails.index      Mailbox\MailboxEmailController@index
-    // GET    /mailbox-emails/{email}                   mailbox.emails.show       Mailbox\MailboxEmailController@show
-    // POST   /mailbox-emails/{email}/read              mailbox.emails.read       Mailbox\MailboxEmailController@markRead
-    // POST   /mailbox-emails/{email}/unread            mailbox.emails.unread     Mailbox\MailboxEmailController@markUnread
-    // DELETE /mailbox-emails/{email}                   mailbox.emails.destroy    Mailbox\MailboxEmailController@destroy
+use crate::http::handlers::mailboxes::{self, mailbox_emails};
+
+pub fn web(route: &mut Router) {
+    route.get("/mailboxes", mailboxes::index);
+    route.post("/mailboxes", mailboxes::store);
+    route.delete("/mailboxes/bulk-delete", mailboxes::destroy_batch);
+    route.put("/mailboxes/{mailbox}", mailboxes::update);
+    route.delete("/mailboxes/{mailbox}", mailboxes::destroy);
+    route.get("/mailboxes/{mailbox}/watcher-usages", mailboxes::watcher_usages);
+    route.get("/mailboxes/{mailbox}/emails", mailbox_emails::index);
+    route.get("/mailbox-emails/{email}", mailbox_emails::show);
+    route.post("/mailbox-emails/{email}/read", mailbox_emails::mark_read);
+    route.post("/mailbox-emails/{email}/unread", mailbox_emails::mark_unread);
+    route.delete("/mailbox-emails/{email}", mailbox_emails::destroy);
 }
