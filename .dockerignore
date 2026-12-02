@@ -1,7 +1,12 @@
+# Rust
+/target
+/.cargo/config.local.toml
+
 # Node
 /node_modules
 
 .git
+/tmp
 
 # Puppeteer runner data
 /data/*

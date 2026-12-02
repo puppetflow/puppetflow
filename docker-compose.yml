@@ -7,18 +7,19 @@ services:
       target: dev
     container_name: puppetflow-migrate
     restart: "no"
-    command: ["php", "artisan", "migrate", "--force"]
+    command: ["cargo", "run", "--", "migrate", "--force"]
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     depends_on:
       postgres:
         condition: service_healthy
 
-  # App (Laravel server)
+  # App (Rust server, rebuilt and restarted on source changes)
   app:
     build:
       context: .
@@ -30,8 +31,9 @@ services:
       - "8044:8000"
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     depends_on:
@@ -52,11 +54,12 @@ services:
       target: dev
     container_name: puppetflow-queue-1
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "--queue=1", "--tries=1", "--timeout=630", "--sleep=3"]
+    command: ["cargo", "run", "--", "queue:work", "--queue=1", "--sleep=3"]
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     environment:
@@ -73,11 +76,12 @@ services:
       target: dev
     container_name: puppetflow-queue-2
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "--queue=2", "--tries=1", "--timeout=630", "--sleep=3"]
+    command: ["cargo", "run", "--", "queue:work", "--queue=2", "--sleep=3"]
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     environment:
@@ -94,11 +98,12 @@ services:
       target: dev
     container_name: puppetflow-scheduler
     restart: unless-stopped
-    command: ["php", "artisan", "schedule:work"]
+    command: ["cargo", "run", "--", "schedule:work"]
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     depends_on:
@@ -117,7 +122,6 @@ services:
       - "5173:5173"
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
     environment:
       LARAVEL_BYPASS_ENV_CHECK: "1"
@@ -198,13 +202,14 @@ services:
       target: dev
     container_name: puppetflow-mailbox-smtp
     restart: unless-stopped
-    command: ["php", "artisan", "mailbox:serve", "--port=2525"]
+    command: ["cargo", "run", "--", "mailbox:serve", "--port=2525"]
     ports:
       - "2525:2525"
     volumes:
       - .:/app
-      - /app/vendor
       - /app/node_modules
+      - puppetflow-cargo:/cargo
+      - puppetflow-cargo-registry:/usr/local/cargo/registry
     env_file:
       - .env
     depends_on:
@@ -233,4 +238,6 @@ services:
 
 volumes:
   puppetflow-db:
+  puppetflow-cargo:
+  puppetflow-cargo-registry:
   pinokio-downloads:

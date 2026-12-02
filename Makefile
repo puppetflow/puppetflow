@@ -6,7 +6,6 @@
 # Development
 
 dev:
-	@rm -f bootstrap/cache/config.php bootstrap/cache/routes*.php bootstrap/cache/views.php
 	docker compose up --build
 
 dev-down:
@@ -19,13 +18,13 @@ dev-shell:
 	docker exec -it puppetflow-app bash
 
 dev-migrate:
-	docker exec -it puppetflow-app php artisan migrate
+	docker exec -it puppetflow-app cargo run -- migrate
 
 dev-seed:
-	docker exec -it puppetflow-app php artisan db:seed
+	docker exec -it puppetflow-app cargo run -- db:seed
 
 dev-fresh:
-	docker exec -it puppetflow-app php artisan migrate:fresh --seed
+	docker exec -it puppetflow-app cargo run -- migrate:fresh --seed
 
 # Production
 
@@ -45,7 +44,7 @@ prod-shell:
 	docker exec -it puppetflow-app bash
 
 prod-migrate:
-	docker exec -it puppetflow-app php artisan migrate --force
+	docker exec -it puppetflow-app puppetflow migrate --force
 
 prod-sqlite:
 	docker compose -f docker-compose.prod-sqlite.yml up --build

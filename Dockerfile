@@ -1,14 +1,14 @@
 # ============================================================
-# BASE: PHP 8.4 FPM + Node 20 + system deps (shared by dev & prod)
+# BASE: Debian + Node 20 + Chromium/ffmpeg runtime deps (shared by dev & prod)
 # ============================================================
 
-FROM php:8.4.28-fpm AS base
+FROM debian:trixie-slim AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# sqlite3 and postgresql-client load the schema dump when migrating a fresh database.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl git openssl unzip zip libpq-dev libsqlite3-dev libzip-dev libpng-dev libldap2-dev \
-    libjpeg62-turbo-dev libfreetype6-dev libonig-dev libxml2-dev libcurl4-openssl-dev \
+    curl openssl unzip zip tini sqlite3 postgresql-client \
     chromium fonts-liberation libappindicator3-1 libasound2 libatk-bridge2.0-0 \
     libdrm2 libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
     libxdamage1 libxrandr2 xdg-utils \
@@ -17,18 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-configure ldap \
-    && docker-php-ext-install -j$(nproc) pdo pdo_pgsql pdo_sqlite mbstring zip gd bcmath pcntl opcache ldap \
-    && pecl install redis \
-    && docker-php-ext-enable redis
-
-COPY --from=composer/composer:2-bin /composer /usr/local/bin/composer
-COPY docker/php.ini /usr/local/etc/php/conf.d/puppetflow.ini
-# Entrypoints recalculate the request limit as 20 files plus one MiB of multipart headroom.
-ENV APP_MEMORY_LIMIT=512M \
-    MEDIA_MAX_UPLOAD_BYTES=52428800 \
-    MEDIA_MAX_REQUEST_BYTES=1049624576
+ENV MEDIA_MAX_UPLOAD_BYTES=52428800
 
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y nodejs \
@@ -40,14 +29,6 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
 WORKDIR /app
 
 # ============================================================
-# COMPOSER DEPS (cached layer)
-# ============================================================
-FROM base AS composer-deps
-
-COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
-
-# ============================================================
 # NODE DEPS (cached layer)
 # ============================================================
 FROM base AS node-deps
@@ -55,82 +36,104 @@ FROM base AS node-deps
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM node-deps AS node-runtime-deps
+
+RUN npm prune --omit=dev
+
 # ============================================================
-# FRONTEND BUILD (prod assets)
+# FRONTEND BUILD (prod assets, nodal compiler, runtime header)
 # ============================================================
 FROM node-deps AS frontend-build
 
-COPY --from=composer-deps /app/vendor ./vendor
 COPY . .
 RUN npm run build
 
 # ============================================================
-# DEV: full dev environment with HMR + artisan serve
+# RUST TOOLCHAIN (pinned by rust-toolchain.toml)
+# ============================================================
+FROM rust:1.99-trixie AS rust-toolchain
+
+WORKDIR /app
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install
+
+# ============================================================
+# RUST BUILD (release binary; migrations and schema are embedded)
+# ============================================================
+FROM rust-toolchain AS rust-build
+
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY database ./database
+COPY src ./src
+
+# The target directory lives in a cache mount, so the binary is copied out of it.
+RUN --mount=type=cache,id=puppetflow-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=puppetflow-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=puppetflow-cargo-target,target=/app/target,sharing=locked \
+    cargo build --release --locked \
+    && cp target/release/puppetflow /usr/local/bin/puppetflow
+
+# ============================================================
+# DEV: Rust toolchain + cargo-watch, source mounted by compose
 # ============================================================
 FROM base AS dev
 
-COPY composer.json composer.lock ./
-RUN composer install --no-scripts --no-autoloader --prefer-dist
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=rust-toolchain /usr/local/rustup /usr/local/rustup
+COPY --from=rust-toolchain /usr/local/cargo /usr/local/cargo
+# Build output stays out of the mounted source so host and container builds never mix.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH \
+    CARGO_TARGET_DIR=/cargo/target \
+    CARGO_BUILD_BUILD_DIR=/cargo/build
+
+RUN --mount=type=cache,id=puppetflow-cargo-registry,target=/usr/local/cargo/registry \
+    cargo install --locked cargo-watch
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
 
-RUN composer dump-autoload --optimize
-
-RUN php artisan config:clear 2>/dev/null || true
-
 COPY docker/entrypoint-dev.sh /entrypoint-dev.sh
 RUN chmod +x /entrypoint-dev.sh
 
 EXPOSE 8000 5173
 
-ENTRYPOINT ["/entrypoint-dev.sh"]
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint-dev.sh"]
+CMD ["cargo", "watch", "-w", "src", "-w", "database", "-w", "Cargo.toml", "-w", "Cargo.lock", "-w", "build.rs", "-w", ".env", \
+     "-x", "run -- serve --host=0.0.0.0 --port=8000"]
 
 # ============================================================
-# PROD: nginx + php-fpm + supervisor (runs as www-data)
+# PROD: single Rust binary (runs as www-data)
 # ============================================================
 FROM base AS prod
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    nginx supervisor \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=rust-build /usr/local/bin/puppetflow /usr/local/bin/puppetflow
 
-# Configure nginx for non-root operation
-RUN rm -f /etc/nginx/sites-enabled/default && \
-    sed -i '/^user /d' /etc/nginx/nginx.conf && \
-    sed -i 's|pid /run/nginx.pid|pid /tmp/nginx.pid|' /etc/nginx/nginx.conf && \
-    sed -i 's|include /etc/nginx/conf.d/\*.conf;|include /tmp/nginx/*.conf;|' /etc/nginx/nginx.conf
-COPY docker/nginx.conf /etc/nginx/templates/puppetflow.conf.template
-
-COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-COPY docker/php-fpm-pool.conf /usr/local/etc/php-fpm.d/zzz-puppetflow.conf
-COPY docker/opcache.ini /usr/local/etc/php/conf.d/opcache-prod.ini
-
-# Executable application code remains root-owned and read-only to the runtime user.
-COPY . .
-COPY --from=composer-deps /app/vendor ./vendor
-COPY --from=node-deps /app/node_modules ./node_modules
+# Application files remain root-owned and read-only to the runtime user.
+COPY main.js package.json version.txt LICENSE.md LICENSE_PROPRIETARY.md ./
+COPY resources/views ./resources/views
+COPY scripts ./scripts
+COPY public ./public
+COPY --from=node-runtime-deps /app/node_modules ./node_modules
 COPY --from=frontend-build /app/public/build ./public/build
 COPY --from=frontend-build /app/bootstrap/nodal-compiler ./bootstrap/nodal-compiler
+# Includes node/sandbox/run-header.js regenerated from node/runtime/ by the frontend build.
+COPY --from=frontend-build /app/node ./node
 
-# Regenerate the runtime header from node/runtime/ fragments so the image never
-# ships a stale committed artifact (safety net if build:runtime was forgotten).
-RUN npm run build:runtime
+# The binary serves public/ as is: the PHP front controller must not be exposed.
+RUN rm -f public/index.php public/.htaccess
 
-RUN composer dump-autoload --optimize --classmap-authoritative
-
-# Writable dirs for Laravel, nginx, php-fpm, and supervisor
-RUN mkdir -p storage/app/public storage/framework/{cache,sessions,views} storage/logs data && \
+# Writable dirs for the application
+RUN mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs data && \
     ln -s /app/storage/app/public public/storage && \
-    chown -R www-data:www-data storage bootstrap/cache data && \
-    chmod -R 775 storage bootstrap/cache data && \
-    mkdir -p /run/nginx /tmp/nginx && \
-    chown -R www-data:www-data \
-        /var/lib/nginx /var/log/nginx /run/nginx /tmp/nginx \
-        /usr/local/var/run /usr/local/var/log
+    chown -R www-data:www-data storage data && \
+    chmod -R 775 storage data
 
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
@@ -139,5 +142,5 @@ EXPOSE 8000
 
 USER www-data
 
-ENTRYPOINT ["/entrypoint.sh"]
-CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]
+CMD ["puppetflow", "serve", "--host=0.0.0.0", "--port=8000"]

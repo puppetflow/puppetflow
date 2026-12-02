@@ -6,9 +6,7 @@ if [[ ! "$MEDIA_MAX_UPLOAD_BYTES" =~ ^[0-9]+$ ]] || (( MEDIA_MAX_UPLOAD_BYTES < 
     echo "[entrypoint] MEDIA_MAX_UPLOAD_BYTES must be an integer of at least 1024 bytes." >&2
     exit 1
 fi
-# The API accepts 20 files. Keep one MiB for the multipart envelope.
-MEDIA_MAX_REQUEST_BYTES=$((MEDIA_MAX_UPLOAD_BYTES * 20 + 1048576))
-export MEDIA_MAX_UPLOAD_BYTES MEDIA_MAX_REQUEST_BYTES
+export MEDIA_MAX_UPLOAD_BYTES
 
 has_passport_env_value() {
     local value="${1:-}"
@@ -53,43 +51,25 @@ ensure_passport_keys() {
 
 # The web container owns first-run initialization. Docker Compose mounts
 # /app/storage as a shared persistent volume for every application container.
-if [[ "$1" == *"supervisord"* ]]; then
+if [[ "$(basename "$1")" == "puppetflow" && "$2" == "serve" ]]; then
     ensure_passport_keys
-    # /tmp may be a fresh volume (Kubernetes emptyDir) that hides the directory
-    # created at image build time, so recreate it before rendering the config.
-    mkdir -p /tmp/nginx
-    sed "s/__MEDIA_MAX_REQUEST_BYTES__/${MEDIA_MAX_REQUEST_BYTES}/g" \
-        /etc/nginx/templates/puppetflow.conf.template \
-        > /tmp/nginx/puppetflow.conf
-fi
 
-# Cache Laravel config with runtime env vars (always, for all containers)
-php artisan config:cache
-
-# Web container init
-if [[ "$1" == *"supervisord"* ]]; then
+    # A fresh storage volume hides the directory public/storage links to.
     mkdir -p storage/app/public
-
-    if [[ ! -e public/storage && ! -L public/storage ]]; then
-        php artisan storage:link
-    fi
-
-    php artisan route:cache
-    php artisan view:cache
 
     if [[ "${APP_AUTO_MIGRATE:-false}" == "true" ]]; then
         echo "[entrypoint] Running migrations..."
-        php artisan migrate --force
+        puppetflow migrate --force
     fi
 
     echo "[entrypoint] Cleaning up disabled Safe Mode identity..."
-    php artisan safe-mode:cleanup
+    puppetflow safe-mode:cleanup
 
     echo "[entrypoint] Bootstrapping environment license..."
-    php artisan license:bootstrap-env
+    puppetflow license:bootstrap-env
 
     echo "[entrypoint] Synchronizing entitlements..."
-    php artisan entitlements:sync-stale
+    puppetflow entitlements:sync-stale
 fi
 
 exec "$@"

@@ -42,7 +42,7 @@ Start the development stack and apply the migrations:
 
 ```bash
 docker compose up -d --build
-docker compose exec app php artisan migrate --force
+docker compose exec app cargo run -- migrate --force
 ```
 
 The application is available at `http://localhost:8000`, and Vite runs on port `5173`. An empty database opens the first-administrator onboarding screen.

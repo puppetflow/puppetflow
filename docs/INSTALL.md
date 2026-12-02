@@ -43,7 +43,7 @@ Build the production images, run the database migrations, then start the stack:
 
 ```bash
 docker compose -f docker-compose.prod-pgsql.yml build
-docker compose -f docker-compose.prod-pgsql.yml run --rm --entrypoint php app artisan migrate --force
+docker compose -f docker-compose.prod-pgsql.yml run --rm --entrypoint puppetflow app migrate --force
 docker compose -f docker-compose.prod-pgsql.yml up -d
 ```
 
@@ -91,7 +91,7 @@ Back up the database and persistent volumes first. Then update the source, rebui
 ```bash
 git pull
 docker compose -f docker-compose.prod-pgsql.yml build
-docker compose -f docker-compose.prod-pgsql.yml run --rm --entrypoint php app artisan migrate --force
+docker compose -f docker-compose.prod-pgsql.yml run --rm --entrypoint puppetflow app migrate --force
 docker compose -f docker-compose.prod-pgsql.yml up -d
 ```
 

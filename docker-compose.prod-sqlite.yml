@@ -1,5 +1,5 @@
 services:
-  # App (nginx + php-fpm via supervisor)
+  # App (Rust web server)
   app:
     build:
       context: .
@@ -35,7 +35,7 @@ services:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "--queue=1", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
+    command: ["puppetflow", "queue:work", "--queue=1", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
     deploy:
       replicas: 1
     volumes:
@@ -60,7 +60,7 @@ services:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "--queue=2", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
+    command: ["puppetflow", "queue:work", "--queue=2", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
     deploy:
       replicas: 1
     volumes:
@@ -85,7 +85,7 @@ services:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
-    command: ["php", "artisan", "schedule:work"]
+    command: ["puppetflow", "schedule:work"]
     volumes:
       - puppetflow-framework:/app/storage
       - puppetflow-execution:/app/data/execution
@@ -103,7 +103,7 @@ services:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
-    command: ["php", "artisan", "mailbox:serve", "--port=2525"]
+    command: ["puppetflow", "mailbox:serve", "--port=2525"]
     ports:
       - "${MAILBOX_SMTP_PORT:-2525}:2525"
     volumes:

@@ -44,6 +44,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The layer cache below does not keep RUN cache mounts: persist Cargo's separately.
+      - name: Cache Cargo build mounts
+        id: cargo-cache
+        uses: actions/cache@v4
+        with:
+          path: cargo-cache
+          key: cargo-cache-${{ matrix.architecture }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: cargo-cache-${{ matrix.architecture }}-
+
+      - name: Inject Cargo build mounts into BuildKit
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          cache-map: |
+            {
+              "cargo-cache/registry": { "target": "/usr/local/cargo/registry", "id": "puppetflow-cargo-registry" },
+              "cargo-cache/git": { "target": "/usr/local/cargo/git", "id": "puppetflow-cargo-git" },
+              "cargo-cache/target": { "target": "/app/target", "id": "puppetflow-cargo-target" }
+            }
+          skip-extraction: ${{ steps.cargo-cache.outputs.cache-hit }}
+
       - name: Build and push app by digest
         id: app
         uses: docker/build-push-action@v6
