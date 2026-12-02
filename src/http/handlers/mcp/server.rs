@@ -166,7 +166,7 @@ async fn authorize_artifact_access(
         .filter(Flow::id.eq(flow_id))
         .first()
         .await?
-        .or_abort(404)?;
+        .ok_or_else(|| laravel::abort_with(404, "No query results for model [App\\Models\\Flow]."))?;
 
     laravel::abort_unless(flow.available_in_mcp && user.can(FlowPolicy::view, &flow).await?, 403)?;
     laravel::abort_unless(run.flow_id == flow.id, 404)?;

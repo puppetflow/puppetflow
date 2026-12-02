@@ -184,16 +184,23 @@ pub async fn render(
         "folders" => folders,
         "currentFolder" => current_folder_value,
         "breadcrumbs" => breadcrumbs,
-        "filters" => filters_payload,
-        "personalOwner" => json!({ "id": personal_owner.id, "name": personal_owner.name }),
-        "inspectingItem" => inspecting_item,
-        "maxUploadSize" => laravel::config().section::<Puppetflow>().media.max_upload_bytes,
-        "tagSuggestions" => tag_suggestions,
-        "activeTag" => (!tag.is_empty()).then_some(tag),
     };
     for (key, value) in picker_data {
         props.insert(key, value);
     }
+    props
+        .insert("filters", filters_payload)
+        .insert(
+            "personalOwner",
+            json!({ "id": personal_owner.id, "name": personal_owner.name }),
+        )
+        .insert("inspectingItem", inspecting_item)
+        .insert(
+            "maxUploadSize",
+            laravel::config().section::<Puppetflow>().media.max_upload_bytes,
+        )
+        .insert("tagSuggestions", tag_suggestions)
+        .insert("activeTag", (!tag.is_empty()).then_some(tag));
 
     Ok(inertia::render("Media/MediaLibrary/MediaLibrary", props))
 }

@@ -1,6 +1,6 @@
 use laravel::auth::Auth;
 use laravel::db::{self, col};
-use laravel::http::{Method, Next, Request, Response, middleware};
+use laravel::http::{Method, Next, Request, Response, StatusCode, middleware};
 use laravel::prelude::*;
 
 use crate::http::current::{self, CurrentWorkspace};
@@ -9,6 +9,8 @@ use crate::models::{User, Workspace};
 use crate::proprietary::authorization::{is_instance_admin, workspace_is_expired};
 use crate::proprietary::services::feature_flags;
 use crate::services::auth::{identity, session};
+
+use super::bound_model::missing_model;
 
 /// The routes that work without a current workspace: creating the first one, and two-factor setup
 /// and logout, which a workspace may require before it opens.
@@ -37,7 +39,8 @@ const WORKSPACE_BOUND_PARAMETERS: [(&str, &str); 10] = [
 ];
 
 /// Opens the session's current workspace, or the user's preferred one, for handlers to take as
-/// [`CurrentWorkspace`] or [`CurrentContext`](crate::http::CurrentContext).
+/// [`CurrentWorkspace`] or [`CurrentContext`](crate::http::CurrentContext). A bound route model
+/// that names no row leaves the workspace unopened, as binding precedes this middleware in PHP.
 #[middleware]
 pub async fn ensure_workspace_access(auth: Auth<User>, mut request: Request, next: Next) -> laravel::Result<Response> {
     let Some(user) = auth.user().await? else {
@@ -118,8 +121,17 @@ pub async fn ensure_workspace_access(auth: Auth<User>, mut request: Request, nex
 
     abort_if_bound_record_is_outside(&request, &workspace.id).await?;
     request.extensions_mut().insert(CurrentWorkspace(workspace));
+    let params = request
+        .current_route()
+        .map(|route| route.params().to_vec())
+        .unwrap_or_default();
 
-    Ok(next.run(request).await)
+    let response = next.run(request).await;
+    if response.status() == StatusCode::NOT_FOUND && !params.is_empty() && missing_model(&params).await?.is_some() {
+        current::forget().await;
+    }
+
+    Ok(response)
 }
 
 fn is_bypass_route(request: &Request) -> bool {

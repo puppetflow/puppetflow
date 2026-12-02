@@ -63,14 +63,98 @@ pub fn render_error_page(response: Response, error: &laravel::Error, request: &R
     if status == StatusCode::PAYLOAD_TOO_LARGE && is_post_too_large(error) {
         return message_or_back(request, status, post_too_large_message());
     }
-    if request.expects_json() || request.session().is_err() || !ERROR_PAGE_STATUSES.contains(&status.as_u16()) {
-        return response;
+    if request.expects_json() {
+        return without_reason_message(response, error);
+    }
+    if request.session().is_err() || !ERROR_PAGE_STATUSES.contains(&status.as_u16()) {
+        return minimal_page(response, error);
     }
     let Some(inertia) = request.inertia() else {
-        return response;
+        return minimal_page(response, error);
     };
 
     (status, inertia.render(ERROR_PAGE, props! { status => status.as_u16() })).into_response()
+}
+
+/// Laravel's `errors::minimal` views, for the statuses that have one and a server failure doesn't
+/// replace with the debug page.
+fn minimal_page(response: Response, error: &laravel::Error) -> Response {
+    let status = response.status();
+    let title = match status.as_u16() {
+        401 => "Unauthorized",
+        402 => "Payment Required",
+        403 => "Forbidden",
+        404 => "Not Found",
+        419 => "Page Expired",
+        429 => "Too Many Requests",
+        503 => "Service Unavailable",
+        _ => return response,
+    };
+    let is_html = response
+        .headers()
+        .get(laravel::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    if !is_html {
+        return response;
+    }
+
+    let message = match status {
+        StatusCode::FORBIDDEN => {
+            let message = error.to_string();
+            if message.is_empty() || message == title {
+                title.to_owned()
+            } else {
+                escape_html(&message)
+            }
+        }
+        _ => title.to_owned(),
+    };
+    let page = include_str!("error_page.html")
+        .replace("__TITLE__", title)
+        .replace("__CODE__", status.as_str())
+        .replace("__MESSAGE__", &message);
+
+    let (mut parts, _) = response.into_http().into_parts();
+    parts.headers.remove(laravel::http::header::CONTENT_LENGTH);
+    let body = page.into_response().into_http().into_body();
+    Response::from_http(laravel::axum::http::Response::from_parts(parts, body))
+}
+
+/// PHP's `e()`: `htmlspecialchars` with quotes, as Blade prints a value.
+pub(crate) fn escape_html(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#039;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+/// A bare `abort(status)` answers JSON clients with an empty message rather than the status's reason.
+fn without_reason_message(response: Response, error: &laravel::Error) -> Response {
+    let status = response.status();
+    let reason = match status.as_u16() {
+        413 => Some("Content Too Large"),
+        419 | 429 => None,
+        422 => Some("Unprocessable Content"),
+        400..=499 => status.canonical_reason(),
+        _ => None,
+    };
+    if reason.is_none_or(|reason| error.to_string() != reason) {
+        return response;
+    }
+
+    let (mut parts, _) = response.into_http().into_parts();
+    parts.headers.remove(laravel::http::header::CONTENT_LENGTH);
+    let body = Json(json!({ "message": "" })).into_response().into_http().into_body();
+    Response::from_http(laravel::axum::http::Response::from_parts(parts, body))
 }
 
 /// The framework's body limits, PHP's `PostTooLargeException`, as opposed to an application's own `413`.

@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::{DatabaseRules, InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{
+    DatabaseRules, Field, InputValue, InvalidInput, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule,
+};
 use serde_json::{Map, Value, json};
 
 use crate::enums::{IntegrationCategoryEnum, MailboxWatcherRuleField, MailboxWatcherRuleOperator};
@@ -16,7 +18,7 @@ use crate::proprietary::authorization::visibility::{SharedColumns, shared_use};
 use crate::proprietary::models::FlowRepositoryLink;
 use crate::proprietary::policies::{DataTablePolicy, FlowPolicy, MailboxWatcherPolicy};
 use crate::proprietary::services::feature_flags;
-use crate::rules::ValidNodalGraph;
+use crate::rules::{AllowedScope, DistinctItem, PhpBoolean, PhpString, RequiredIfTrue, ValidNodalGraph, php_bool};
 use crate::services::auth::session;
 use crate::services::explorer::filters::ExplorerQuery;
 use crate::services::explorer::{ExplorerFilters, access, ownership};
@@ -110,7 +112,7 @@ pub struct ProxyFilterRuleInput {
 
 #[laravel::input]
 pub struct DataTableSchema {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), DistinctItem)]
     source_id: String,
     #[validate(required, max_length(128))]
     name: String,
@@ -132,7 +134,7 @@ pub struct DataTableColumnSchema {
 
 #[laravel::input]
 pub struct MailboxWatcherSchema {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), DistinctItem)]
     source_id: String,
     #[validate(required, max_length(100))]
     name: String,
@@ -171,7 +173,7 @@ pub struct MailboxWatcherRuleSchema {
 
 #[laravel::input]
 pub struct SnippetSchema {
-    #[validate(required, max_length(100), regex(r"\A[a-zA-Z_][a-zA-Z0-9_]*\z"))]
+    #[validate(required, max_length(100), regex(r"\A[a-zA-Z_][a-zA-Z0-9_]*\z"), DistinctItem)]
     source_id: String,
     #[validate(required, max_length(255))]
     label: String,
@@ -202,6 +204,7 @@ pub struct StoreFlow {
     #[validate(required, max_length(128))]
     name: String,
     description: Option<String>,
+    #[validate(AllowedScope::owner())]
     visibility: Sometimes<String>,
     team_id: Option<String>,
     #[validate(exists(User::id))]
@@ -216,18 +219,21 @@ pub struct StoreFlow {
     #[validate(ValidNodalGraph::flow())]
     nodal_graph: Sometimes<Option<Value>>,
     default_inputs: Sometimes<Option<Value>>,
-    create_data_tables: Sometimes<bool>,
-    #[validate(required_if(create_data_tables, true), max_items(50))]
+    #[validate(PhpBoolean)]
+    create_data_tables: Sometimes<Value>,
+    #[validate(RequiredIfTrue("create_data_tables"), max_items(50))]
     data_table_schemas: Option<Vec<DataTableSchema>>,
-    create_mailbox_watchers: Sometimes<bool>,
-    #[validate(required_if(create_mailbox_watchers, true), max_items(50))]
+    #[validate(PhpBoolean)]
+    create_mailbox_watchers: Sometimes<Value>,
+    #[validate(RequiredIfTrue("create_mailbox_watchers"), max_items(50))]
     mailbox_watcher_schemas: Option<Vec<MailboxWatcherSchema>>,
-    #[validate(required_if(create_mailbox_watchers, true), each(required, max_length(64)))]
+    #[validate(RequiredIfTrue("create_mailbox_watchers"), each(required, max_length(64)))]
     mailbox_mappings: Option<HashMap<String, String>>,
-    import_snippets: Sometimes<bool>,
-    #[validate(required_if(import_snippets, true), max_items(100))]
+    #[validate(PhpBoolean)]
+    import_snippets: Sometimes<Value>,
+    #[validate(RequiredIfTrue("import_snippets"), max_items(100))]
     snippet_schemas: Option<Vec<SnippetSchema>>,
-    #[validate(min_value(1))]
+    #[validate(min_value(1), MaxQueueIndex)]
     queue_index: Sometimes<Option<i64>>,
     #[validate(one_of("none", "auto", "specific"))]
     proxy_mode: Sometimes<String>,
@@ -254,7 +260,7 @@ impl ValidatesRequest for StoreFlow {
 
 #[laravel::input]
 pub struct UpdateFlow {
-    #[validate(max_length(128))]
+    #[validate(PhpString, max_length(128))]
     name: Sometimes<String>,
     description: Option<String>,
     readme: Sometimes<Option<String>>,
@@ -263,7 +269,7 @@ pub struct UpdateFlow {
     folder_id: Option<String>,
     workspace_folder_id: Option<String>,
     available_in_mcp: Sometimes<bool>,
-    #[validate(min_value(1))]
+    #[validate(min_value(1), MaxQueueIndex)]
     queue_index: Sometimes<Option<i64>>,
     #[validate(one_of("none", "auto", "specific"))]
     proxy_mode: Sometimes<String>,
@@ -271,6 +277,7 @@ pub struct UpdateFlow {
     workspace_proxy_id: Option<i64>,
     #[validate(max_items(50))]
     proxy_filter_rules: Option<Vec<ProxyFilterRuleInput>>,
+    #[validate(AllowedScope::owner())]
     visibility: Sometimes<String>,
     #[validate(min_value(0), max_value(9_999_999))]
     timeout_seconds: Sometimes<i64>,
@@ -471,7 +478,6 @@ pub async fn store(
     request: Request,
 ) -> laravel::Result<Response> {
     let input: StoreFlow = request.validate().await?;
-    ensure_distinct_source_ids(&input)?;
     if let Some(link) = &input.repo_link {
         ensure_workspace_integration(&workspace.id, &link.integration_id).await?;
     }
@@ -482,16 +488,16 @@ pub async fn store(
         validated.insert("default_inputs".to_owned(), default_inputs);
     }
 
-    let create_data_tables = input.create_data_tables.present().copied().unwrap_or(false);
+    let create_data_tables = input.create_data_tables.present().is_some_and(php_bool);
     let data_table_schemas = list(validated.remove("data_table_schemas"));
-    let create_mailbox_watchers = input.create_mailbox_watchers.present().copied().unwrap_or(false);
+    let create_mailbox_watchers = input.create_mailbox_watchers.present().is_some_and(php_bool);
     let mailbox_watcher_schemas = list(validated.remove("mailbox_watcher_schemas"));
     let mailbox_mappings = match validated.remove("mailbox_mappings") {
         Some(Value::Object(mappings)) => mappings,
         _ => Map::new(),
     };
     let snippet_schemas = list(validated.remove("snippet_schemas"));
-    let snippet_schemas = if input.import_snippets.present().copied().unwrap_or(false) {
+    let snippet_schemas = if input.import_snippets.present().is_some_and(php_bool) {
         snippet_schemas
     } else {
         Vec::new()
@@ -779,7 +785,7 @@ pub async fn update(
             data.insert("owner_id".to_owned(), json!(owner_id));
         }
         None => {
-            data.remove("owner_id");
+            data.shift_remove("owner_id");
         }
     }
     if optional(&data, "owner_id").is_some_and(|owner_id| owner_id != flow.owner_id)
@@ -904,20 +910,33 @@ pub async fn destroy(
 }
 
 async fn flow_rules(rules: Rules, workspace_id: &str) -> laravel::Result<Rules> {
-    let queues = laravel::config()
-        .section::<crate::config::puppetflow::Puppetflow>()
-        .queues_counter;
+    Ok(rules.field(
+        "workspace_proxy_id",
+        [Rule::exists(WorkspaceProxy::id).filter(WorkspaceProxy::workspace_id.eq(workspace_id))],
+    ))
+}
 
-    Ok(rules
-        .field(
-            "visibility",
-            [Rule::one_of(feature_flags::allowed_scopes("owner").await?)],
-        )
-        .field("queue_index", [Rule::max_value(queues)])
-        .field(
-            "workspace_proxy_id",
-            [Rule::exists(WorkspaceProxy::id).filter(WorkspaceProxy::workspace_id.eq(workspace_id))],
-        ))
+/// `max:` + the configured queue count, declared on the field so that it runs even when another
+/// field fails to decode.
+struct MaxQueueIndex;
+
+impl ValidationRule for MaxQueueIndex {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let queues = laravel::config()
+            .section::<crate::config::puppetflow::Puppetflow>()
+            .queues_counter;
+        let index = field.value.and_then(|value| match value {
+            InputValue::Number(number) => number.as_f64(),
+            InputValue::String(text) => text.trim().parse::<f64>().ok(),
+            _ => None,
+        });
+        match index {
+            Some(index) if index > queues as f64 => Err(field.reject(format!(
+                "The :attribute field must not be greater than {queues}."
+            ))),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn current_workspace_id(request: &Request) -> laravel::Result<String> {
@@ -925,53 +944,6 @@ fn current_workspace_id(request: &Request) -> laravel::Result<String> {
         .session()?
         .get::<String>(session::CURRENT_WORKSPACE)
         .unwrap_or_default())
-}
-
-fn ensure_distinct_source_ids(input: &StoreFlow) -> laravel::Result<()> {
-    let lists: [(&str, Vec<&str>); 3] = [
-        (
-            "data_table_schemas",
-            input
-                .data_table_schemas
-                .iter()
-                .flatten()
-                .map(|schema| schema.source_id.as_str())
-                .collect(),
-        ),
-        (
-            "mailbox_watcher_schemas",
-            input
-                .mailbox_watcher_schemas
-                .iter()
-                .flatten()
-                .map(|schema| schema.source_id.as_str())
-                .collect(),
-        ),
-        (
-            "snippet_schemas",
-            input
-                .snippet_schemas
-                .iter()
-                .flatten()
-                .map(|schema| schema.source_id.as_str())
-                .collect(),
-        ),
-    ];
-
-    let mut errors = InvalidInput::new();
-    let mut failed = false;
-    for (list, ids) in lists {
-        for (index, id) in ids.iter().enumerate() {
-            if ids.iter().filter(|other| *other == id).count() > 1 {
-                let attribute = format!("{list}.{index}.source_id");
-                let message = format!("The {} field has a duplicate value.", attribute.replace('_', " "));
-                errors = errors.with(&attribute, message);
-                failed = true;
-            }
-        }
-    }
-
-    if failed { Err(errors.into()) } else { Ok(()) }
 }
 
 async fn ensure_workspace_integration(workspace_id: &str, integration_id: &str) -> laravel::Result<()> {

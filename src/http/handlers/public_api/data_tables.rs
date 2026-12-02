@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, Rule};
 use super::{api_data_table, api_workspace, iso8601, json_status, team_names, user_names};
+use crate::support::like::like;
 use crate::models::{DataTable, DataTableColumn, User};
 use crate::policies::Ability;
 use crate::proprietary::authorization::visibility::{self, SharedColumns};
@@ -66,7 +67,7 @@ pub async fn index(
     if let Some(search) = input::string(&input, "search") {
         let pattern = format!("%{search}%");
         query = query.filter(
-            DataTable::name.like(&pattern) | DataTable::description.like(&pattern) | DataTable::group.like(&pattern),
+            like(DataTable::name, &pattern)? | like(DataTable::description, &pattern)? | like(DataTable::group, &pattern)?,
         );
     }
     if input.contains_key("group") {

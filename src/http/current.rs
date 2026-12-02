@@ -66,6 +66,10 @@ pub(crate) async fn remember(workspace: &Workspace) {
     *slot().await.lock().unwrap_or_else(PoisonError::into_inner) = Some(workspace.clone());
 }
 
+pub(crate) async fn forget() {
+    *slot().await.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 pub(crate) async fn remembered() -> Option<Workspace> {
     slot().await.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }

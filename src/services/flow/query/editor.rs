@@ -11,7 +11,7 @@ use crate::proprietary::models::{FlowRepositoryLink, WorkspaceTeam};
 use crate::proprietary::policies::{FlowPolicy, WorkspacePolicy};
 use crate::services::explorer::ownership;
 use crate::services::flow::query::{breadcrumbs, editor_resources, flow_run_projection, tree};
-use crate::services::flow::serialization::{self, flow_columns, id_name};
+use crate::services::flow::serialization::{self, flow_columns, id_name, insert_flow_attribute};
 use crate::services::library::catalog::{self, LibraryChild};
 use crate::services::library::input_schemas;
 use crate::services::workspace::managed_proxies;
@@ -36,13 +36,6 @@ pub struct LibraryState {
     pub latest_source_sha: Option<String>,
     /// `library_update_available`.
     pub update_available: bool,
-}
-
-impl LibraryState {
-    pub fn insert_into(&self, attributes: &mut Map<String, Value>) {
-        attributes.insert("library_latest_source_sha".to_owned(), json!(self.latest_source_sha));
-        attributes.insert("library_update_available".to_owned(), json!(self.update_available));
-    }
 }
 
 /// The flow editor page. `filters` is the request input, for the deferred run history.
@@ -79,22 +72,42 @@ pub async fn render(flow: Flow, user: &User, filters: Value) -> laravel::Result<
     let latest = flow_run_projection::latest_runs(&flow, user, can_view_runs).await?;
 
     let mut flow_json = serialization::flow(&flow);
-    flow_json.insert(
-        "published_version_number".to_owned(),
+    insert_flow_attribute(
+        &mut flow_json,
+        "published_version_number",
         json!(published_version.as_ref().map(|version| version.version)),
     );
-    flow_json.insert(
-        "has_unpublished_changes".to_owned(),
+    insert_flow_attribute(
+        &mut flow_json,
+        "has_unpublished_changes",
         json!(has_unpublished_changes(&flow, published_version.as_ref())),
     );
-    flow_json.insert("owner_workspace_role".to_owned(), json!(owner_workspace_role));
-    library.insert_into(&mut flow_json);
-    flow_json.insert("latest_nodal_run".to_owned(), latest.latest_nodal_run);
+    insert_flow_attribute(&mut flow_json, "owner_workspace_role", json!(owner_workspace_role));
+    insert_flow_attribute(
+        &mut flow_json,
+        "library_latest_source_sha",
+        json!(library.latest_source_sha),
+    );
+    insert_flow_attribute(
+        &mut flow_json,
+        "library_update_available",
+        json!(library.update_available),
+    );
+    insert_flow_attribute(&mut flow_json, "latest_nodal_run", latest.latest_nodal_run);
+    flow_json.insert("workspace".to_owned(), Value::Object(workspace.to_array()?));
     flow_json.insert("owner".to_owned(), owner(&flow.owner_id).await?);
-    flow_json.insert("folder".to_owned(), folder(flow.folder_id.as_deref()).await?);
+    let breadcrumb_folder = if ["workspace", "team"].contains(&flow.visibility.as_str()) {
+        flow.workspace_folder_id.as_deref()
+    } else {
+        flow.folder_id.as_deref()
+    };
+    flow_json.insert(
+        "folder".to_owned(),
+        folder(flow.folder_id.as_deref(), breadcrumb_folder).await?,
+    );
     flow_json.insert(
         "workspace_folder".to_owned(),
-        folder(flow.workspace_folder_id.as_deref()).await?,
+        folder(flow.workspace_folder_id.as_deref(), breadcrumb_folder).await?,
     );
     flow_json.insert("team".to_owned(), team(flow.team_id.as_deref()).await?);
     flow_json.insert("repository_link".to_owned(), repository_link(&flow.id).await?);
@@ -273,10 +286,12 @@ async fn owner(owner_id: &str) -> laravel::Result<Value> {
         .filter(User::id.eq(owner_id))
         .first()
         .await?
-        .map_or(Value::Null, |user| id_name(&user.id, &user.name)))
+        .map_or(Value::Null, |user| json!({ "id": user.id, "name": user.name, "icon_url": null })))
 }
 
-async fn folder(folder_id: Option<&str>) -> laravel::Result<Value> {
+/// The folder loaded with `FOLDER_COLUMNS`. The breadcrumbs walk the `breadcrumb_folder`'s
+/// parents, which leaves the whole parent chain loaded on it.
+async fn folder(folder_id: Option<&str>, breadcrumb_folder: Option<&str>) -> laravel::Result<Value> {
     let Some(folder_id) = folder_id else {
         return Ok(Value::Null);
     };
@@ -284,13 +299,32 @@ async fn folder(folder_id: Option<&str>) -> laravel::Result<Value> {
         return Ok(Value::Null);
     };
     let mut all = serialization::folder(&folder);
+    let mut attributes: Map<String, Value> = FOLDER_COLUMNS
+        .iter()
+        .map(|column| ((*column).to_owned(), all.remove(*column).unwrap_or(Value::Null)))
+        .collect();
+    if breadcrumb_folder == Some(folder_id) {
+        attributes.insert("parent".to_owned(), parent_chain(folder.parent_id.as_deref()).await?);
+    }
 
-    Ok(Value::Object(
-        FOLDER_COLUMNS
-            .iter()
-            .map(|column| ((*column).to_owned(), all.remove(*column).unwrap_or(Value::Null)))
-            .collect(),
-    ))
+    Ok(Value::Object(attributes))
+}
+
+async fn parent_chain(parent_id: Option<&str>) -> laravel::Result<Value> {
+    let mut chain = Vec::new();
+    let mut next = parent_id.map(str::to_owned);
+    while let Some(id) = next.take() {
+        let Some(parent) = Folder::query().filter(Folder::id.eq(&id)).first().await? else {
+            break;
+        };
+        next = parent.parent_id.clone();
+        chain.push(serialization::folder(&parent));
+    }
+
+    Ok(chain.into_iter().rev().fold(Value::Null, |parent, mut folder| {
+        folder.insert("parent".to_owned(), parent);
+        Value::Object(folder)
+    }))
 }
 
 async fn team(team_id: Option<&str>) -> laravel::Result<Value> {

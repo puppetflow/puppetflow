@@ -19,7 +19,7 @@ pub struct RequestCode {
     email: String,
     #[validate(required, one_of("login", "register"))]
     intent: String,
-    #[validate(max_length(255), required_if(intent, "register"))]
+    #[validate(max_length(255), required_if(intent, "register").message("The :attribute field is required."))]
     name: Option<String>,
     #[validate(timezone)]
     timezone: Option<String>,

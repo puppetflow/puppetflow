@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use crate::services::explorer::ownership::{owner_workspace_roles, role_of};
+use crate::services::flow::serialization::insert_flow_attribute;
 
 /// Sets `owner_workspace_role` on every item of the projected trees (in `items`, `rootItems`,
 /// `children` and `tree`) and of the projected flow lists.
@@ -21,7 +22,7 @@ pub async fn project_trees(
     inject(trees, &roles);
     for list in lists.iter_mut() {
         for item in list.iter_mut() {
-            set_role(item, &roles);
+            set_model_role(item, &roles);
         }
     }
 
@@ -41,12 +42,19 @@ pub async fn project_models(workspace_id: &str, items: &mut [Value], owner_key: 
     for item in items {
         let role = role_of(&roles, item.get(owner_key).and_then(Value::as_str));
         if let Some(item) = item.as_object_mut() {
-            item.insert("owner_workspace_role".to_owned(), json!(role));
+            let index = item
+                .keys()
+                .position(|key| APPENDED_OR_RELATIONS.contains(&key.as_str()))
+                .unwrap_or(item.len());
+            item.shift_insert(index, "owner_workspace_role".to_owned(), json!(role));
         }
     }
 
     Ok(())
 }
+
+/// The keys a child model serializes after its attributes.
+const APPENDED_OR_RELATIONS: [&str; 5] = ["endpoint_url", "user", "team", "mailbox", "flow"];
 
 fn owner_id(item: &Value) -> Option<String> {
     item.get("owner_id").and_then(Value::as_str).map(str::to_owned)
@@ -56,6 +64,13 @@ fn set_role(item: &mut Value, roles: &HashMap<String, String>) {
     let role = role_of(roles, item.get("owner_id").and_then(Value::as_str));
     if let Some(item) = item.as_object_mut() {
         item.insert("owner_workspace_role".to_owned(), json!(role));
+    }
+}
+
+fn set_model_role(item: &mut Value, roles: &HashMap<String, String>) {
+    let role = role_of(roles, item.get("owner_id").and_then(Value::as_str));
+    if let Some(item) = item.as_object_mut() {
+        insert_flow_attribute(item, "owner_workspace_role", json!(role));
     }
 }
 

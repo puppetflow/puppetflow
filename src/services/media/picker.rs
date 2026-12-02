@@ -77,8 +77,8 @@ fn filter_section(mut section: Value, usable: &HashSet<String>) -> Value {
     if let Value::Object(section) = &mut section {
         let tree = take_list(section, "tree");
         let root_items = take_list(section, "rootItems");
-        section.insert("tree".to_owned(), filter_trees(tree, usable).into());
-        section.insert("rootItems".to_owned(), filter_items(root_items, usable).into());
+        section["tree"] = filter_trees(tree, usable).into();
+        section["rootItems"] = filter_items(root_items, usable).into();
     }
 
     section
@@ -93,8 +93,8 @@ fn filter_trees(trees: Vec<Value>, usable: &HashSet<String>) -> Vec<Value> {
             };
             let items = take_list(&mut folder, "items");
             let children = take_list(&mut folder, "children");
-            folder.insert("items".to_owned(), filter_items(items, usable).into());
-            folder.insert("children".to_owned(), filter_trees(children, usable).into());
+            folder["items"] = filter_items(items, usable).into();
+            folder["children"] = filter_trees(children, usable).into();
 
             Some(Value::Object(folder))
         })
@@ -113,8 +113,8 @@ fn filter_items(items: Vec<Value>, usable: &HashSet<String>) -> Vec<Value> {
 }
 
 fn take_list(object: &mut Map<String, Value>, key: &str) -> Vec<Value> {
-    match object.remove(key) {
-        Some(Value::Array(list)) => list,
+    match object.entry(key).or_insert(Value::Null).take() {
+        Value::Array(list) => list,
         _ => Vec::new(),
     }
 }

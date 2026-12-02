@@ -1,4 +1,8 @@
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hmac::{Hmac, KeyInit, Mac};
 use laravel::auth::Auth;
+use laravel::cookie::Cookie;
 use laravel::http::client::reqwest::Url;
 use laravel::http::{Method, Response, StatusCode};
 use laravel::inertia::{self, props};
@@ -7,6 +11,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use sha2::Sha256;
 
 use crate::config::app::AppSettings;
 use crate::models::{McpOauthClient, McpOauthWorkspaceGrant, User, Workspace, WorkspaceMcpSetting};
@@ -257,6 +262,36 @@ pub async fn token(request: Request) -> laravel::Result<Response> {
     passport::issue_token(input, authorization.as_deref()).await
 }
 
+/// `POST /oauth/token/refresh`: Passport's transient `laravel_token` cookie, an HS256 JWT of the
+/// user and the session's CSRF token, signed with the application key.
+pub async fn refresh_transient_token(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+    let user = auth.user().await?.ok_or_else(|| laravel::abort(401))?;
+    let config = laravel::config();
+    let lifetime = std::time::Duration::try_from(config.session.lifetime).unwrap_or_default();
+    let expires = laravel::now().timestamp().as_second() + i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX);
+    let header = json!({ "typ": "JWT", "alg": "HS256" });
+    let claims = json!({ "sub": user.id, "csrf": request.session()?.token(), "exp": expires });
+    let signing_input = format!(
+        "{}.{}",
+        URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header)?),
+        URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims)?)
+    );
+    let mut mac = Hmac::<Sha256>::new_from_slice(request.encrypter()?.key()).expect("HMAC accepts keys of any length");
+    mac.update(signing_input.as_bytes());
+    let jwt = format!(
+        "{signing_input}.{}",
+        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+    );
+
+    Ok(Response::new("Refreshed.")
+        .with_header("content-type", "text/html; charset=utf-8")
+        .with_cookie(
+            Cookie::new("laravel_token", jwt)
+                .max_age(config.session.lifetime)
+                .expires(laravel::time::Timestamp::from_second(expires)?),
+        ))
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ApproveWorkspace {
@@ -413,11 +448,11 @@ async fn prompt_for_login(auth: &Auth<User>, request: &Request) -> laravel::Resu
     if safe_mode::authenticate(auth, &session).await?.is_some() {
         let intended = session
             .pull::<String>(auth_session::INTENDED)
-            .unwrap_or_else(|| request.full_url());
+            .unwrap_or_else(|| crate::support::php_input::full_url(&request.full_url()));
         return Ok(Redirect::to(intended).into_response());
     }
     let intended = if *request.method() == Method::GET && request.current_route().is_some() {
-        Some(request.full_url())
+        Some(crate::support::php_input::full_url(&request.full_url()))
     } else {
         session.previous_url()
     };
@@ -426,7 +461,7 @@ async fn prompt_for_login(auth: &Auth<User>, request: &Request) -> laravel::Resu
     }
 
     Ok(Redirect::to(auth_session::login_url())
-        .with_query([("redirect", request.full_url())])
+        .with_query([("redirect", crate::support::php_input::full_url(&request.full_url()))])
         .into_response())
 }
 
@@ -440,7 +475,7 @@ async fn enabled_workspace(reference: Option<&str>) -> laravel::Result<Option<Wo
         .filter(Workspace::id.eq(reference) | Workspace::lookup_key.eq(reference))
         .first()
         .await?
-        .or_abort(404)?;
+        .ok_or_else(|| laravel::abort_with(404, "No query results for model [App\\Models\\Workspace]."))?;
     let setting = WorkspaceMcpSetting::first_where(WorkspaceMcpSetting::workspace_id.eq(&workspace.id)).await?;
     laravel::abort_unless(setting.is_some_and(|setting| !setting.stale && setting.enabled), 404)?;
 

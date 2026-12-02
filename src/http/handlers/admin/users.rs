@@ -10,6 +10,7 @@ use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 use serde_json::{Map, Value, json};
 
+use crate::services::flow::serialization::insert_flow_attribute;
 use crate::http::FlashMessage;
 use crate::models::{ApiKey, Flow, RegistrationRequest, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
@@ -438,16 +439,10 @@ async fn serialize_users(users: &[User]) -> laravel::Result<HashMap<String, Valu
         .get()
         .await?;
     let workspace_ids: Vec<&str> = pivots.iter().map(|pivot| pivot.workspace_id.as_str()).collect();
-    let workspaces: HashMap<String, Workspace> = if workspace_ids.is_empty() {
-        HashMap::new()
+    let workspaces: Vec<Workspace> = if workspace_ids.is_empty() {
+        Vec::new()
     } else {
-        Workspace::query()
-            .filter(Workspace::id.is_in(workspace_ids))
-            .get()
-            .await?
-            .into_iter()
-            .map(|workspace| (workspace.id.clone(), workspace))
-            .collect()
+        Workspace::query().filter(Workspace::id.is_in(workspace_ids)).get().await?
     };
 
     let flows = Flow::query()
@@ -464,8 +459,11 @@ async fn serialize_users(users: &[User]) -> laravel::Result<HashMap<String, Valu
         let mut attributes = user_array(user)?;
 
         let mut user_workspaces = Vec::new();
-        for pivot in pivots.iter().filter(|pivot| pivot.user_id == user.id) {
-            let Some(workspace) = workspaces.get(&pivot.workspace_id) else {
+        for workspace in &workspaces {
+            let Some(pivot) = pivots
+                .iter()
+                .find(|pivot| pivot.user_id == user.id && pivot.workspace_id == workspace.id)
+            else {
                 continue;
             };
             user_workspaces.push(json!({
@@ -502,9 +500,9 @@ async fn serialize_users(users: &[User]) -> laravel::Result<HashMap<String, Valu
         }
 
         let api_keys_count = api_key_owners.iter().filter(|owner| **owner == user.id).count();
-        attributes.insert("workspaces_count".to_owned(), json!(user_workspaces.len()));
-        attributes.insert("owned_flows_count".to_owned(), json!(owned_flows.len()));
-        attributes.insert("api_keys_count".to_owned(), json!(api_keys_count));
+        insert_flow_attribute(&mut attributes, "workspaces_count", json!(user_workspaces.len()));
+        insert_flow_attribute(&mut attributes, "owned_flows_count", json!(owned_flows.len()));
+        insert_flow_attribute(&mut attributes, "api_keys_count", json!(api_keys_count));
         attributes.insert("workspaces".to_owned(), Value::Array(user_workspaces));
         attributes.insert("owned_flows".to_owned(), Value::Array(owned_flows));
 

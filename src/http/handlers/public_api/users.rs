@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, Rule};
 use super::{bound_user, error, iso8601, json_status, to_json};
+use crate::support::like::like;
 use crate::models::{Setting, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
 use crate::proprietary::models::WorkspaceTeam;
@@ -32,7 +33,7 @@ pub async fn index(Authenticated(actor): Authenticated<User>, request: Request) 
     let mut query = User::query().order_by(User::name.asc());
     if let Some(search) = input::string(&input, "search").filter(|search| !search.is_empty()) {
         let pattern = format!("%{search}%");
-        query = query.filter(User::name.like(pattern.as_str()) | User::email.like(pattern.as_str()));
+        query = query.filter(like(User::name, &pattern)? | like(User::email, &pattern)?);
     }
     let limit = input::integer_or(&input, "limit", 50).clamp(1, 100);
     let users = query.limit(limit as u64).get().await?;

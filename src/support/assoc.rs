@@ -32,6 +32,23 @@ pub fn serialize_value_option<S: Serializer>(value: &Option<Value>, serializer: 
     }
 }
 
+/// The value as decoding it into PHP arrays and encoding it back leaves it: empty objects, and
+/// objects keyed `0..n` in order, become lists.
+pub fn php_roundtrip(value: Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.into_iter().map(php_roundtrip).collect()),
+        Value::Object(map) => {
+            let is_list = map.keys().enumerate().all(|(index, key)| *key == index.to_string());
+            if is_list {
+                Value::Array(map.into_iter().map(|(_, item)| php_roundtrip(item)).collect())
+            } else {
+                Value::Object(map.into_iter().map(|(key, item)| (key, php_roundtrip(item))).collect())
+            }
+        }
+        scalar => scalar,
+    }
+}
+
 /// A JSON value that serializes empty objects as `[]`.
 pub struct Assoc<'a>(pub &'a Value);
 

@@ -2,7 +2,7 @@ use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::mcp::{broker, credential, oauth, server};
-use crate::http::middleware::authenticate;
+use crate::http::middleware::{authenticate, throttle};
 
 /// Outside the workspace group: OAuth discovery, client registration, the Passport authorization
 /// server and the broker consent screen.
@@ -17,16 +17,14 @@ pub fn public(route: &mut Router) {
     );
     route
         .post("/oauth/register/{workspace}", oauth::workspace_register)
-        .middleware(Throttle::per_minute(20));
+        .middleware(throttle(20));
     route.get("/.well-known/oauth-protected-resource/mcp", oauth::protected_resource);
     route.get("/.well-known/oauth-authorization-server", oauth::authorization_server);
-    route
-        .post("/oauth/register", oauth::register)
-        .middleware(Throttle::per_minute(20));
+    route.post("/oauth/register", oauth::register).middleware(throttle(20));
     route
         .post("/oauth/authorize/workspace", oauth::approve)
         .middleware(authenticate)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
 
     route.get("/oauth/authorize", oauth::authorize);
     route
@@ -39,14 +37,17 @@ pub fn public(route: &mut Router) {
         .post("/oauth/token", oauth::token)
         .middleware(Throttle::per_minute(60))
         .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/oauth/token/refresh", oauth::refresh_transient_token)
+        .middleware(authenticate);
 
     route
         .get("/mcp/broker/authorize", broker::show_authorization)
-        .middleware(Throttle::per_minute(30));
+        .middleware(throttle(30));
     route
         .post("/mcp/broker/authorize", broker::approve)
         .middleware(authenticate)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
 }
 
 pub fn web(route: &mut Router) {
@@ -72,10 +73,20 @@ pub fn api(route: &mut Router) {
         .middleware(Throttle::per_minute(30));
 }
 
-/// Mounted three times: `/api/mcp-server` (MCP access token), `/api/workspaces/{workspace}/mcp-server`
-/// (OAuth) and `/mcp` (instance OAuth). Handlers read `McpAccess` for the token's workspace.
+/// Mounted twice: `/api/mcp-server` (MCP access token) and `/api/workspaces/{workspace}/mcp-server`
+/// (OAuth). Handlers read `McpAccess` for the token's workspace.
 pub fn server(route: &mut Router) {
     route.post("/http", server::handle);
+    downloads(route);
+}
+
+/// The instance-wide endpoint at `/mcp` (instance OAuth), which answers at its root.
+pub fn instance_server(route: &mut Router) {
+    route.post("/", server::handle);
+    downloads(route);
+}
+
+fn downloads(route: &mut Router) {
     route.get(
         "/flows/{id}/runs/{flow_run}/artifacts/{type}/{*filename}",
         server::download_artifact,

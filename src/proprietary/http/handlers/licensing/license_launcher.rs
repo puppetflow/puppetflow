@@ -30,7 +30,7 @@ pub struct RequestCommunityLicense {
 /// valid license. An active instance manages its license in the admin settings.
 pub async fn show() -> laravel::Result<Response> {
     if manager::ensure_usable().await? {
-        return Ok(Redirect::to("/").into_response());
+        return Ok(Redirect::to(laravel::url::to("/")).into_response());
     }
 
     let status = manager::status().await?;
@@ -72,7 +72,7 @@ pub async fn show() -> laravel::Result<Response> {
 
 pub async fn store(request: Request) -> laravel::Result<Redirect> {
     if manager::ensure_usable().await? {
-        return Ok(Redirect::to("/"));
+        return Ok(Redirect::to(laravel::url::to("/")));
     }
     let form: ImportLicense = request.validate().await?;
 
@@ -88,12 +88,12 @@ pub async fn store(request: Request) -> laravel::Result<Redirect> {
         return Ok(Redirect::back().with_error(failure_message(&error)));
     }
 
-    Ok(Redirect::to("/").with_success("License activated."))
+    Ok(Redirect::to(laravel::url::to("/")).with_success("License activated."))
 }
 
 pub async fn request_community_license(request: Request) -> laravel::Result<Redirect> {
     if manager::ensure_usable().await? {
-        return Ok(Redirect::to("/"));
+        return Ok(Redirect::to(laravel::url::to("/")));
     }
     let form: RequestCommunityLicense = request.validate().await?;
 

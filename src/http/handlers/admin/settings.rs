@@ -263,14 +263,23 @@ async fn data_storage() -> Value {
     let used = used_bytes as f64;
     json!({
         "used_bytes": used_bytes,
-        "total_bytes": total_bytes,
-        "free_bytes": (total_bytes > 0.0).then(|| (total_bytes - used).max(0.0)),
+        "total_bytes": php_float(total_bytes),
+        "free_bytes": (total_bytes > 0.0).then(|| php_float((total_bytes - used).max(0.0))),
         "percentage": if total_bytes > 0.0 {
-            json!(((used / total_bytes) * 10_000.0).round().min(10_000.0) / 100.0)
+            php_float(((used / total_bytes) * 10_000.0).round().min(10_000.0) / 100.0)
         } else {
             json!(0)
         },
     })
+}
+
+/// A float as `json_encode` writes it, without a zero fraction.
+fn php_float(value: f64) -> Value {
+    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        json!(value as i64)
+    } else {
+        json!(value)
+    }
 }
 
 fn directory_size(path: &Path) -> u64 {

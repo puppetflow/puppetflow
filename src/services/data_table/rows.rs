@@ -1145,6 +1145,8 @@ fn raw(cell: &Cell) -> Value {
     match cell {
         Cell::Null => Value::Null,
         Cell::Integer(value) => (*value).into(),
+        // `json_encode` drops a zero fraction.
+        Cell::Float(value) if value.fract() == 0.0 && value.abs() < 1e15 => (*value as i64).into(),
         Cell::Float(value) => Number::from_f64(*value).map_or(Value::Null, Value::Number),
         Cell::Boolean(value) => Value::Bool(*value),
         Cell::Text(value) => Value::String(value.clone()),

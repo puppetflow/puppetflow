@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 use serde_json::{Map, Value, json};
 
+use crate::services::flow::serialization::insert_flow_attribute;
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::http::FlashMessage;
 use crate::http::handlers::workspaces::workspace::StoreWorkspace;
@@ -223,8 +224,8 @@ async fn serialize_workspaces(workspaces: &[Workspace]) -> laravel::Result<HashM
             None => Value::Null,
         };
 
-        attributes.insert("users_count".to_owned(), json!(members.len()));
-        attributes.insert("flows_count".to_owned(), json!(workspace_flows.len()));
+        insert_flow_attribute(&mut attributes, "users_count", json!(members.len()));
+        insert_flow_attribute(&mut attributes, "flows_count", json!(workspace_flows.len()));
         attributes.insert("owner".to_owned(), owner);
         attributes.insert("users".to_owned(), Value::Array(members));
         attributes.insert("flows".to_owned(), Value::Array(workspace_flows));

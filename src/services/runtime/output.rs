@@ -9,7 +9,7 @@ use crate::config::puppetflow::Puppetflow;
 use crate::models::{Flow, FlowRun};
 use crate::services::runtime::runspace::RunspaceFiles;
 use crate::services::runtime::secrets;
-use crate::support::coerce;
+use crate::support::{assoc, coerce};
 
 /// A message the runner claimed and must acknowledge once the run is persisted.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,6 +198,7 @@ async fn consume(path: &Path, length: Option<usize>) -> Option<String> {
 fn decode(json: Option<String>) -> Option<Value> {
     json.and_then(|json| serde_json::from_str::<Value>(&json).ok())
         .filter(coerce::is_array)
+        .map(assoc::php_roundtrip)
 }
 
 async fn error_file(path: &Path) -> Option<Value> {

@@ -185,15 +185,37 @@ pub async fn get(
     };
 
     let mailboxes: Vec<Value> = if mailbox_enabled {
-        Mailbox::query()
+        let mailboxes = Mailbox::query()
             .filter(Mailbox::is_active.eq(true))
             .filter(Mailbox::stale.eq(false))
             .filter(active_domain())
             .filter(shared_use(context, &SharedColumns::of("mailboxes")))
             .get()
-            .await?
+            .await?;
+        let domain_ids: Vec<i64> = mailboxes.iter().map(|mailbox| mailbox.domain_id).collect();
+        let domain_names: HashMap<i64, String> = if domain_ids.is_empty() {
+            HashMap::new()
+        } else {
+            MailboxDomain::query()
+                .filter(MailboxDomain::id.is_in(domain_ids))
+                .get()
+                .await?
+                .into_iter()
+                .map(|domain| (domain.id, domain.name))
+                .collect()
+        };
+        mailboxes
             .iter()
-            .map(|mailbox| json!({ "id": mailbox.id, "slug": mailbox.slug, "domain_id": mailbox.domain_id }))
+            .map(|mailbox| {
+                json!({
+                    "id": mailbox.id,
+                    "slug": mailbox.slug,
+                    "domain_id": mailbox.domain_id,
+                    "domain": domain_names
+                        .get(&mailbox.domain_id)
+                        .map(|name| json!({ "id": mailbox.domain_id, "name": name })),
+                })
+            })
             .collect()
     } else {
         Vec::new()
@@ -343,8 +365,8 @@ fn trigger_json(trigger: &FlowTrigger, flow: &Flow, context: &AuthorizationConte
         &trigger.scope,
         trigger.team_id.as_deref(),
     ) {
-        array.insert("config".to_owned(), trigger.config.clone().unwrap_or(Value::Null));
-        array.insert("token".to_owned(), json!(trigger.token));
+        crate::support::json::insert_after(&mut array, "input_template", "config", trigger.config.clone().unwrap_or(Value::Null));
+        crate::support::json::insert_after(&mut array, "is_public", "token", json!(trigger.token));
         array.insert(
             "endpoint_url".to_owned(),
             json!(laravel::url::to(&format!(
@@ -373,8 +395,10 @@ fn trigger_json(trigger: &FlowTrigger, flow: &Flow, context: &AuthorizationConte
 fn action_json(action: &FlowAction, flow: &Flow, context: &AuthorizationContext, with_user: bool) -> Value {
     let mut array = serialization::model(action, &["flow", "user", "team"], &DATES);
     if can_configure(context, flow, &action.user_id, &action.scope, action.team_id.as_deref()) {
-        array.insert(
-            "config".to_owned(),
+        crate::support::json::insert_after(
+            &mut array,
+            "label",
+            "config",
             action.config.as_deref().cloned().unwrap_or(Value::Null),
         );
     }

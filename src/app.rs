@@ -14,7 +14,8 @@ use crate::config::puppetflow::Puppetflow;
 use crate::http::errors;
 use crate::http::middleware::{
     HandleInertiaRequests, add_security_headers, authenticate_safe_mode_user, ensure_active_sso_session,
-    ensure_valid_license, share_root_view_data,
+    ensure_valid_license, keep_fragment_redirects, name_missing_bound_model, order_wildcard_errors,
+    share_root_view_data,
 };
 use crate::models::User;
 use crate::proprietary::authorization::share_session_with_policies;
@@ -39,7 +40,7 @@ pub fn configure() -> ApplicationBuilder {
                 .api(move |route| routes::api::routes(route, settings))
                 .routes(routes::api::instance_mcp)
                 .channels(routes::channels::routes)
-                .health("/up");
+                .routes(routes::web::health);
         })
         .with_middleware(configure_middleware)
         .with_errors(|errors, _| {
@@ -96,12 +97,15 @@ fn configure_middleware(middleware: &mut MiddlewareConfig, config: &Config) {
                 .no_zstd()
                 .compress_when(SizeAbove::new(256).and(compressible_content_type)),
         ))
+        .append(order_wildcard_errors)
         .web(|web| {
             web.append(share_session_with_policies)
                 .append(ensure_valid_license)
                 .append(authenticate_safe_mode_user)
                 .append(ensure_active_sso_session)
                 .append(share_root_view_data)
+                .append(keep_fragment_redirects)
+                .append(name_missing_bound_model)
                 .append(inertia::middleware(HandleInertiaRequests));
         })
         .api(|api| {

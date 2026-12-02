@@ -26,7 +26,7 @@ pub(crate) fn attributes(
         _ => Map::new(),
     };
     for relation in relations {
-        attributes.remove(*relation);
+        attributes.shift_remove(*relation);
     }
     for (key, value) in dates {
         if let Some(slot) = attributes.get_mut(*key) {
@@ -123,11 +123,11 @@ pub(crate) async fn ownership_scope_filter(
     })
 }
 
-/// The IDs a bulk deletion names, each of which must exist in the workspace.
+/// The IDs a bulk deletion names, each distinct and existing in the workspace.
 #[laravel::input]
 #[validate(authenticated)]
 pub struct BulkIds {
-    #[validate(required, min_items(1), distinct)]
+    #[validate(required, min_items(1))]
     pub ids: Vec<String>,
 }
 
@@ -140,15 +140,16 @@ impl BulkIds {
             .await?;
 
         let mut errors = InvalidInput::new();
-        let mut invalid = false;
         for (index, id) in self.ids.iter().enumerate() {
+            if self.ids.iter().filter(|other| *other == id).count() > 1 {
+                errors.add(format!("ids.{index}"), format!("The ids.{index} field has a duplicate value."));
+            }
             if !existing.contains(id) {
-                errors = errors.with(format!("ids.{index}"), format!("The selected ids.{index} is invalid."));
-                invalid = true;
+                errors.add(format!("ids.{index}"), format!("The selected ids.{index} is invalid."));
             }
         }
 
-        if invalid { Err(errors.into()) } else { Ok(()) }
+        if errors.is_empty() { Ok(()) } else { Err(errors.into()) }
     }
 }
 

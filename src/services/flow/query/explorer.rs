@@ -11,7 +11,7 @@ use crate::proprietary::authorization::{AuthorizationContext, visibility};
 use crate::proprietary::policies::FolderPolicy;
 use crate::services::explorer::{ExplorerFilters, access, ownership};
 use crate::services::flow::query::{breadcrumbs, owner_roles, tree};
-use crate::services::flow::serialization::{flow_columns, folder as folder_attributes};
+use crate::services::flow::serialization::{flow_columns, insert_flow_attribute, folder as folder_attributes};
 use crate::services::runs::search::like;
 
 const COLUMNS: [&str; 17] = [
@@ -261,12 +261,14 @@ async fn explorer_items(flows: &[Flow], relations: Relations) -> laravel::Result
         .iter()
         .map(|flow| {
             let mut item = flow_columns(flow, &COLUMNS);
-            item.insert(
-                "triggers_count".to_owned(),
+            insert_flow_attribute(
+                &mut item,
+                "triggers_count",
                 json!(trigger_counts.get(&flow.id).unwrap_or(&0)),
             );
-            item.insert(
-                "actions_count".to_owned(),
+            insert_flow_attribute(
+                &mut item,
+                "actions_count",
                 json!(action_counts.get(&flow.id).unwrap_or(&0)),
             );
             item.insert(
@@ -280,7 +282,9 @@ async fn explorer_items(flows: &[Flow], relations: Relations) -> laravel::Result
                     "owner".to_owned(),
                     owners
                         .get(&flow.owner_id)
-                        .map_or(Value::Null, |name| json!({ "id": flow.owner_id, "name": name })),
+                        .map_or(Value::Null, |name| {
+                            json!({ "id": flow.owner_id, "name": name, "icon_url": null })
+                        }),
                 );
                 item.insert(
                     "folder".to_owned(),

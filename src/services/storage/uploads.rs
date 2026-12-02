@@ -5,6 +5,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage::{Bytes, Contents, FileResponse, ReadFile};
 
+use crate::support::like::like;
 use crate::models::{MediaAsset, StoredUpload};
 use crate::services::storage::deletions::{self, STATUS_READY};
 use crate::services::storage::filesystem::{self, StorageDisk};
@@ -219,7 +220,7 @@ pub async fn delete(path: &str) -> laravel::Result<()> {
 pub async fn delete_directory(path: &str) -> laravel::Result<()> {
     let path = normalize_path(path)?;
     let uploads = StoredUpload::query()
-        .filter(StoredUpload::path.eq(&path) | StoredUpload::path.like(format!("{path}/%")))
+        .filter(StoredUpload::path.eq(&path) | like(StoredUpload::path, format!("{path}/%"))?)
         .get()
         .await?;
     if uploads.is_empty() {

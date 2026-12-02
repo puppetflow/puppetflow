@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, BROWSER_LANGUAGE, LOOKUP_KEY, PRINTABLE_ASCII, Rule};
 use super::{error, iso8601, json_status};
+use crate::support::like::like;
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::models::{Flow, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
@@ -35,10 +36,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -
     if let Some(search) = input::string(&input, "search").filter(|search| !search.is_empty()) {
         let pattern = format!("%{search}%");
         query = query.filter(
-            Workspace::name.like(&pattern)
-                | Workspace::slug.like(&pattern)
-                | Workspace::lookup_key.like(&pattern)
-                | Workspace::id.like(&pattern),
+            like(Workspace::name, &pattern)?
+                | like(Workspace::slug, &pattern)?
+                | like(Workspace::lookup_key, &pattern)?
+                | like(Workspace::id, &pattern)?,
         );
     }
     let limit = input::integer_or(&input, "limit", 50).clamp(1, 100);

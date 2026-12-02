@@ -1,7 +1,7 @@
-use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{settings, users, workspaces};
+use crate::http::middleware::throttle;
 use crate::proprietary::http::handlers::admin::whitelabel;
 
 pub fn authenticated(route: &mut Router) {
@@ -40,10 +40,10 @@ pub fn web(route: &mut Router) {
     route.put("/server", settings::update);
     route
         .post("/server/magic-link/challenge", settings::request_magic_link_challenge)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
     route
         .put("/server/magic-link", settings::confirm_magic_link_challenge)
-        .middleware(Throttle::per_minute(20));
+        .middleware(throttle(20));
     route.post("/server/license/ping", settings::ping_license);
 
     route.put("/server/branding", whitelabel::update);

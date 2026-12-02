@@ -4,7 +4,7 @@ use laravel::auth::Authorizable;
 use laravel::http::{Download, StatusCode};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{InvalidInput, Sometimes, ValidatesRequest};
 use serde_json::{Map, Value, json};
 
 use super::{FilterInput, authorize_view, can_update_in_workspace, per_page, query_filters, query_input};
@@ -15,9 +15,10 @@ use crate::proprietary::authorization::{assignment, scope};
 use crate::proprietary::models::WorkspaceTeam;
 use crate::proprietary::policies::DataTablePolicy;
 use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, DistinctItem, PhpString};
 use crate::services::data_table::rows::{self, ColumnFilter};
 use crate::services::data_table::schema::{self, DataTableChanges, NewDataTable};
-use crate::services::data_table::{columns_of, export, table_json};
+use crate::services::data_table::{CREATED_TABLE_KEYS, columns_of, export, table_json, with_leading_keys};
 use crate::services::explorer::ownership;
 
 #[laravel::query]
@@ -34,7 +35,7 @@ pub struct ExportDataTable {
     pub scope: String,
     #[validate(max_items(20))]
     pub filters: Sometimes<Vec<FilterInput>>,
-    #[validate(max_items(100), distinct, each(required, min_value(1)))]
+    #[validate(max_items(100), each(required, min_value(1), DistinctItem))]
     pub ids: Sometimes<Vec<i64>>,
 }
 
@@ -45,6 +46,7 @@ pub struct StoreDataTable {
     pub description: Option<String>,
     #[validate(max_length(100))]
     pub group: Option<String>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
     pub team_id: Option<String>,
     #[validate(exists(User::id))]
@@ -55,22 +57,16 @@ impl ValidatesRequest for StoreDataTable {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules.field(
-            "visibility",
-            [Rule::one_of(feature_flags::allowed_scopes("owner").await?)],
-        ))
-    }
 }
 
 #[laravel::input]
 pub struct UpdateDataTable {
-    #[validate(required, max_length(128))]
+    #[validate(PhpString, max_length(128))]
     pub name: Sometimes<String>,
     pub description: Sometimes<Option<String>>,
     #[validate(max_length(100))]
     pub group: Sometimes<Option<String>>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
     pub team_id: Option<String>,
     #[validate(exists(User::id))]
@@ -83,19 +79,12 @@ impl ValidatesRequest for UpdateDataTable {
 
         can_update_in_workspace(request, &table).await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules.field(
-            "visibility",
-            [Rule::one_of(feature_flags::allowed_scopes("owner").await?)],
-        ))
-    }
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyDataTables {
-    #[validate(required, min_items(1), max_items(100), distinct, each(required))]
+    #[validate(required, min_items(1), max_items(100), each(required, DistinctItem))]
     pub ids: Vec<String>,
 }
 
@@ -232,7 +221,7 @@ pub async fn download_export(
     CurrentContext { user, workspace, .. }: CurrentContext,
     table: DataTable,
     request: Request,
-) -> laravel::Result<Download> {
+) -> laravel::Result<Response> {
     authorize_view(&user, &workspace.id, &table).await?;
     let input: ExportDataTable = request.validate().await?;
     let ids = input.ids.present().cloned().unwrap_or_default();
@@ -252,11 +241,15 @@ pub async fn download_export(
     let filename = export::filename(&table.name, &table.id, &input.format);
     let content_type = export::content_type(&input.format);
 
+    let disposition = format!("attachment; filename={filename}");
+
     Ok(Download::try_stream(
         filename,
         export::write(&input.format, rows, columns, table.name.clone()),
     )
-    .content_type(content_type))
+    .content_type(content_type)
+    .into_response()
+    .with_headers([("content-disposition", disposition)]))
 }
 
 pub async fn store(
@@ -288,7 +281,7 @@ pub async fn store(
     })
     .await?;
 
-    let body = serialize_loaded(&user, &table).await?;
+    let body = with_leading_keys(serialize_loaded(&user, &table).await?, CREATED_TABLE_KEYS);
 
     Ok((StatusCode::CREATED, Json(body)).into_response())
 }
@@ -398,12 +391,12 @@ async fn serialize(actor: &User, table: &DataTable, projection: Projection) -> l
         unreachable!("a table serializes to an object");
     };
     if let Some(extra) = projection.relations {
-        attributes.extend(extra);
         attributes.insert("columns_count".to_owned(), json!(projection.columns_count));
+        attributes.extend(extra);
         attributes.insert(
             "user".to_owned(),
             match &projection.user_name {
-                Some(name) => json!({ "id": table.user_id, "name": name }),
+                Some(name) => json!({ "id": table.user_id, "name": name, "icon_url": null }),
                 None => Value::Null,
             },
         );

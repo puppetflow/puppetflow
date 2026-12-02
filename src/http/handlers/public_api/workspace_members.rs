@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::input::{self, Rule};
 use super::{bound_user, bound_workspace, error, iso8601, json_status};
+use crate::support::like::like;
 use crate::mail::WorkspaceInvitationMail;
 use crate::models::{User, Workspace, WorkspaceInvitation};
 use crate::proprietary::authorization::AuthorizationContext;
@@ -52,7 +53,7 @@ pub async fn index(
     let mut query = visible_members_query(&user, &workspace).await?;
     if let Some(search) = input::string(&input, "search").filter(|search| !search.is_empty()) {
         let pattern = format!("%{search}%");
-        query = query.filter(col("users.name").like(pattern.as_str()) | col("users.email").like(pattern.as_str()));
+        query = query.filter(like(col("users.name"), &pattern)? | like(col("users.email"), &pattern)?);
     }
     let limit = input::integer_or(&input, "limit", 50).clamp(1, 100);
     let members: Vec<Member> = query

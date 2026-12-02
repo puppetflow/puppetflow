@@ -3,18 +3,18 @@ use laravel::db::{self, Expr, col};
 use laravel::http::{StatusCode, UploadedFile};
 use laravel::inertia::Page;
 use laravel::prelude::*;
-use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{Rule, Rules, Sometimes, ValidatesRequest};
 use serde_json::{Value, json};
 
-use super::{current_workspace_id, given, placement_rules, redirect_back};
+use super::{current_workspace_id, given, redirect_back};
 use crate::config::puppetflow::Puppetflow;
 use crate::http::{CurrentContext, FlashMessage};
 use crate::models::{MediaAsset, StoredUpload, User};
 use crate::proprietary::authorization::visibility::{self, SharedColumns};
 use crate::proprietary::models::WorkspaceTeam;
 use crate::proprietary::policies::MediaAssetPolicy;
-use crate::proprietary::services::feature_flags;
 use crate::proprietary::services::licensing::iso8601;
+use crate::rules::{AllowedScope, DistinctItem, ExistsInWorkspace, PhpBoolean, PhpStringValue, php_bool};
 use crate::services::explorer::ExplorerFilters;
 use crate::services::explorer::filters::ExplorerQuery;
 use crate::services::media::placement::{self, AssetChanges, AssetMove, LocationInput};
@@ -42,8 +42,11 @@ pub struct SuggestionsQuery {
 pub struct StoreMedia {
     #[validate(required.message("Select at least one file to upload."), min_items(1))]
     pub files: Vec<UploadedFile>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
+    #[validate(ExistsInWorkspace::id("workspace_teams"))]
     pub team_id: Option<String>,
+    #[validate(ExistsInWorkspace::id("media_folders"))]
     pub folder_id: Option<String>,
     pub owner_id: Option<String>,
 }
@@ -53,7 +56,7 @@ impl ValidatesRequest for StoreMedia {
         request.authenticated().await
     }
 
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
         let config = laravel::config();
         let media = &config.section::<Puppetflow>().media;
         let max_files = media.max_upload_files;
@@ -70,7 +73,7 @@ impl ValidatesRequest for StoreMedia {
             ],
         );
 
-        placement_rules(request, rules, "folder_id").await
+        Ok(rules)
     }
 }
 
@@ -82,12 +85,15 @@ pub struct UpdateMediaAsset {
     pub description: Sometimes<Option<String>>,
     #[validate(max_length(500))]
     pub alt_text: Sometimes<Option<String>>,
-    #[validate(max_items(50), distinct, each(required, max_length(100)))]
+    #[validate(max_items(50), each(required, max_length(100), DistinctItem))]
     pub tags: Sometimes<Vec<String>>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
+    #[validate(ExistsInWorkspace::id("workspace_teams"))]
     pub team_id: Sometimes<Option<String>>,
-    #[validate(required)]
+    #[validate(required, ExistsInWorkspace { table: "user_workspace", column: "user_id" })]
     pub user_id: Sometimes<String>,
+    #[validate(ExistsInWorkspace::id("media_folders"))]
     pub folder_id: Sometimes<Option<String>>,
 }
 
@@ -100,54 +106,40 @@ impl ValidatesRequest for UpdateMediaAsset {
 
         Ok(asset.workspace_id == current_workspace_id(request) && user.can(MediaAssetPolicy::update, &asset).await?)
     }
-
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let workspace_id = current_workspace_id(request);
-        let rules = rules.field(
-            "user_id",
-            [Rule::from(
-                Rule::exists_in::<String>("user_workspace", "user_id").filter(col("workspace_id").eq(workspace_id)),
-            )],
-        );
-
-        placement_rules(request, rules, "folder_id").await
-    }
 }
 
 #[laravel::input]
 pub struct MoveMediaAsset {
     pub folder_id: Option<String>,
     pub workspace_folder_id: Option<String>,
+    #[validate(AllowedScope::owner())]
     pub scope: Sometimes<String>,
     pub team_id: Option<String>,
     pub owner_id: Option<String>,
-    pub change_visibility: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    pub change_visibility: Sometimes<Value>,
 }
 
 impl ValidatesRequest for MoveMediaAsset {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("owner").await?)]))
-    }
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyMediaBatch {
-    #[validate(max_items(200), distinct, each(required))]
+    #[validate(max_items(200), each(required, DistinctItem))]
     pub ids: Sometimes<Vec<String>>,
-    #[validate(max_items(200), distinct, each(required))]
+    #[validate(max_items(200), each(required, DistinctItem))]
     pub folder_ids: Sometimes<Vec<String>>,
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateMediaContent {
-    #[validate(present)]
-    pub content: String,
+    #[validate(present, PhpStringValue)]
+    pub content: Value,
 }
 
 pub async fn index(
@@ -241,7 +233,7 @@ pub async fn r#move(
         team_id: input.team_id,
         owner_id: input.owner_id,
     };
-    let confirmed = input.change_visibility.present().copied().unwrap_or(false);
+    let confirmed = input.change_visibility.present().is_some_and(php_bool);
     placement::move_asset(&user, &mut asset, &payload, confirmed).await?;
 
     asset_response(wants_json, asset, &user, "Media moved.").await
@@ -383,7 +375,7 @@ pub async fn update_content(
 ) -> laravel::Result<Json<Value>> {
     authorize_own(&user, &workspace.id, &asset, Can::Update).await?;
     let input: UpdateMediaContent = request.validate().await?;
-    storage::replace_text_content(&mut asset, &input.content).await?;
+    storage::replace_text_content(&mut asset, input.content.as_str().unwrap_or_default()).await?;
     let size_bytes: Option<i64> = StoredUpload::query()
         .filter(StoredUpload::id.eq(asset.stored_upload_id))
         .value(StoredUpload::size_bytes)

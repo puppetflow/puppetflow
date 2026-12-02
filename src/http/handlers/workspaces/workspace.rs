@@ -14,6 +14,7 @@ use laravel::validation::{
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use crate::support::like::like;
 use crate::config::puppetflow::Puppetflow;
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::http::handlers::workspaces::shared::{iso8601, names, send_invitation, serialize_proxies, summary};
@@ -759,7 +760,7 @@ pub async fn users_search(
         query = query.filter(User::id.eq(id));
     } else if let Some(search) = search.q.filter(|search| !search.is_empty()) {
         let pattern = format!("%{search}%");
-        query = query.filter(User::name.like(&pattern) | User::email.like(&pattern));
+        query = query.filter(like(User::name, &pattern)? | like(User::email, &pattern)?);
     }
 
     let users = query.order_by(User::name.asc()).limit(50).get().await?;
@@ -1262,7 +1263,7 @@ async fn serialize_mcp_flows(flows: &[Flow]) -> laravel::Result<Vec<Value>> {
 
 /// The workspace's membership rows and their users, by user id.
 async fn workspace_members(workspace_id: &str) -> laravel::Result<(Vec<MemberPivot>, HashMap<String, User>)> {
-    let pivots: Vec<MemberPivot> = db::table("user_workspace")
+    let mut pivots: Vec<MemberPivot> = db::table("user_workspace")
         .select(["workspace_id", "user_id", "role", "created_at", "updated_at"])
         .filter(col("workspace_id").eq(workspace_id))
         .get()
@@ -1270,12 +1271,11 @@ async fn workspace_members(workspace_id: &str) -> laravel::Result<(Vec<MemberPiv
     let users = User::query()
         .filter(User::id.is_in(pivots.iter().map(|pivot| pivot.user_id.clone()).collect::<Vec<_>>()))
         .get()
-        .await?
-        .into_iter()
-        .map(|user| (user.id.clone(), user))
-        .collect();
+        .await?;
+    // Members come in the order of the users table, as the joined relationship query returns them.
+    pivots.sort_by_key(|pivot| users.iter().position(|user| user.id == pivot.user_id));
 
-    Ok((pivots, users))
+    Ok((pivots, users.into_iter().map(|user| (user.id.clone(), user)).collect()))
 }
 
 async fn pending_invitations(workspace_id: &str, team_ids: Option<&Vec<String>>) -> laravel::Result<Vec<Value>> {

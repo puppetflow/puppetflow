@@ -33,7 +33,7 @@ impl Workspace {
         let Value::Object(mut map) = serde_json::to_value(self)? else {
             return Ok(Map::new());
         };
-        map.remove("owner");
+        map.shift_remove("owner");
         for (key, value) in [
             ("created_at", &self.created_at),
             ("updated_at", &self.updated_at),

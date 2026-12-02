@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::authorized_flow;
 use super::input;
+use crate::support::like::like;
 use crate::models::{Flow, FlowRun, Folder, User, Workspace};
 use crate::proprietary::authorization::visibility;
 use crate::services::flow::serialization as flow_serialization;
@@ -61,13 +62,11 @@ pub async fn flows(Authenticated(user): Authenticated<User>, request: Request) -
     if let Some(search) = truthy_string(&input, "search") {
         let pattern = format!("%{search}%");
         query = query.filter(
-            Flow::name.like(pattern.as_str())
-                | Flow::description.like(pattern.as_str())
-                | Flow::id.like(pattern.as_str()),
+            like(Flow::name, &pattern)? | like(Flow::description, &pattern)? | like(Flow::id, &pattern)?,
         );
     }
     if let Some(name) = truthy_string(&input, "name") {
-        query = query.filter(Flow::name.like(format!("%{name}%").as_str()));
+        query = query.filter(like(Flow::name, format!("%{name}%"))?);
     }
     let flow_type_key = if input.contains_key("flow_type") {
         "flow_type"
@@ -165,7 +164,7 @@ pub async fn search_runs(Authenticated(user): Authenticated<User>, request: Requ
             Some(Value::Object(array)) => array,
             _ => Map::new(),
         };
-        let trigger = array.remove("trigger").unwrap_or(Value::Null);
+        let trigger = array.shift_remove("trigger").unwrap_or(Value::Null);
         array.insert(
             "flow".to_owned(),
             flows.get(&run.flow_id).cloned().unwrap_or(Value::Null),
@@ -279,7 +278,7 @@ pub async fn runs(
         let pattern = format!("%{search}%");
         let driver = db::default_connection()?.driver();
         query = query.filter(
-            search::like(driver, col("flow_runs.id"), pattern.clone()) | FlowRun::status.like(pattern.as_str()),
+            search::like(driver, col("flow_runs.id"), pattern.clone()) | like(FlowRun::status, &pattern)?,
         );
     }
     if let Some(status) = truthy_string(&input, "status") {
@@ -315,7 +314,7 @@ pub async fn folders(Authenticated(user): Authenticated<User>, request: Request)
     let input = input::all(&request);
     let mut query = Folder::query().filter(visibility::folders_for_user(&user, None).await?);
     if let Some(search) = truthy_string(&input, "search") {
-        query = query.filter(Folder::name.like(format!("%{search}%").as_str()));
+        query = query.filter(like(Folder::name, format!("%{search}%"))?);
     }
     let folders = query.order_by(Folder::name.asc()).get().await?;
 

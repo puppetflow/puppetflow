@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use super::{authorize_update, authorize_view, can_update_in_workspace, per_page, query_filters, query_input};
 use crate::http::CurrentContext;
 use crate::models::DataTable;
+use crate::rules::DistinctItem;
 use crate::services::data_table::rows;
 
 #[laravel::input]
@@ -53,7 +54,7 @@ pub struct ImportDataTableRows {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyDataTableRows {
-    #[validate(required, min_items(1), max_items(100), distinct, each(required, min_value(1)))]
+    #[validate(required, min_items(1), max_items(100), each(required, min_value(1), DistinctItem))]
     pub ids: Vec<i64>,
 }
 
@@ -75,7 +76,7 @@ pub async fn index(
         return Err(errors.into());
     }
 
-    let page = rows::paginate(&table, per_page(&input), &filters, None, "asc").await?;
+    let page = rows::paginate(&table, per_page(&input), &filters, Some("id"), "asc").await?;
 
     Ok(Json(serde_json::to_value(page)?))
 }

@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::http::StatusCode;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, Sometimes, ValidatesRequest, invalid};
+use laravel::validation::{Sometimes, ValidatesRequest, invalid};
 use serde_json::{Map, Value, json};
 
 use crate::enums::IntegrationCategoryEnum;
@@ -12,6 +12,7 @@ use crate::proprietary::authorization::visibility::{SharedColumns, shared_use};
 use crate::proprietary::authorization::{AuthorizationContext, assignment};
 use crate::proprietary::policies::{AiModelPolicy, IntegrationPolicy};
 use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, PhpBoolean, PhpString, php_bool};
 use crate::services::ai;
 use crate::services::explorer::ownership;
 use crate::support::ids;
@@ -27,56 +28,50 @@ pub struct StoreAiModel {
     ai_integration_id: String,
     #[validate(required, max_length(255))]
     ai_model_id: String,
-    is_custom_model: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_custom_model: Sometimes<Value>,
+    #[validate(AllowedScope::user())]
     scope: Sometimes<String>,
     team_id: Option<String>,
     #[validate(max_length(100))]
     group: Option<String>,
     #[validate(exists(User::id))]
     user_id: Option<String>,
-    is_active: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_active: Sometimes<Value>,
 }
 
 impl ValidatesRequest for StoreAiModel {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
 }
 
 #[laravel::input]
 pub struct UpdateAiModel {
-    #[validate(required, max_length(255))]
+    #[validate(PhpString, max_length(255))]
     name: Sometimes<String>,
-    #[validate(required)]
+    #[validate(PhpString)]
     ai_integration_id: Sometimes<String>,
-    #[validate(required, max_length(255))]
+    #[validate(PhpString, max_length(255))]
     ai_model_id: Sometimes<String>,
-    is_custom_model: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_custom_model: Sometimes<Value>,
+    #[validate(AllowedScope::user())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(max_length(100))]
     group: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
     user_id: Sometimes<Option<String>>,
-    is_active: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_active: Sometimes<Value>,
 }
 
 impl ValidatesRequest for UpdateAiModel {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
-}
-
-async fn scope_rule(rules: Rules) -> laravel::Result<Rules> {
-    Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("user").await?)]))
 }
 
 pub async fn store(
@@ -100,7 +95,7 @@ pub async fn store(
     let (ai_model_id, capabilities) = authoritative_model(
         &integration,
         &input.ai_model_id,
-        input.is_custom_model.present().copied().unwrap_or(false),
+        input.is_custom_model.present().is_some_and(php_bool),
     )
     .await?;
 
@@ -111,7 +106,7 @@ pub async fn store(
         team_id: team_id,
         ai_integration_id: &integration.id,
         ai_model_id: ai_model_id,
-        capabilities: capabilities,
+        capabilities: capabilities.clone(),
         name: input.name,
         scope: scope,
         group: input.group.filter(|group| !group.is_empty()),
@@ -128,7 +123,7 @@ pub async fn store(
                     "name": ai_model.name,
                     "ai_integration_id": integration.id,
                     "ai_model_id": ai_model.ai_model_id,
-                    "capabilities": ai_model.capabilities,
+                    "capabilities": capabilities,
                 },
             })),
         )
@@ -195,7 +190,9 @@ pub async fn update(
         let integration = if selection_changes {
             usable_integration(&user, &integration_id, &workspace_id).await?
         } else {
-            ai_integration(&integration_id, &workspace_id).await?.or_abort(404)?
+            ai_integration(&integration_id, &workspace_id)
+                .await?
+                .ok_or_else(missing_integration)?
         };
         validate_integration_visibility(&integration, &scope, &owner_id, team_id.as_deref(), &workspace_id).await?;
 
@@ -206,7 +203,7 @@ pub async fn update(
                 .cloned()
                 .unwrap_or_else(|| ai_model.ai_model_id.clone());
             let allow_custom = match input.is_custom_model.present() {
-                Some(is_custom) => *is_custom,
+                Some(is_custom) => php_bool(is_custom),
                 None => ai_model.capabilities.get("custom_model_id") == Some(&Value::Bool(true)),
             };
             let (model_id, capabilities) = authoritative_model(&integration, &model_id, allow_custom).await?;
@@ -229,7 +226,7 @@ pub async fn update(
         update = update.user_id(owner_id);
     }
     if let Sometimes::Present(is_active) = input.is_active {
-        update = update.is_active(is_active);
+        update = update.is_active(php_bool(&is_active));
     }
     if let Some((integration_id, model_id, capabilities)) = selection {
         update = update
@@ -293,10 +290,14 @@ pub(super) async fn usable_integration(user: &User, id: &str, workspace_id: &str
         .filter(Integration::stale.eq(false))
         .first()
         .await?
-        .or_abort(404)?;
+        .ok_or_else(missing_integration)?;
     user.authorize(IntegrationPolicy::r#use, &integration).await?;
 
     Ok(integration)
+}
+
+fn missing_integration() -> laravel::Error {
+    laravel::abort_with(404, "No query results for model [App\\Models\\Integration].")
 }
 
 async fn ai_integration(id: &str, workspace_id: &str) -> laravel::Result<Option<Integration>> {

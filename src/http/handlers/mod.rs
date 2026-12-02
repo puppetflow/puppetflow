@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod data_tables;
 pub mod flows;
 pub mod folders;
+pub mod health;
 pub mod integrations;
 pub mod library;
 pub mod mailboxes;

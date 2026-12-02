@@ -71,3 +71,7 @@ fn guest(settings: RouteSettings) -> MiddlewareGroup {
         MiddlewareGroup::new().with(RedirectIfAuthenticated)
     }
 }
+
+pub fn health(route: &mut Router) {
+    route.get("/up", crate::http::handlers::health::show);
+}

@@ -20,13 +20,13 @@ pub async fn authenticate(auth: Auth<User>, request: Request, next: Next) -> lar
     if safe_mode::authenticate(&auth, &current).await?.is_some() {
         let intended = current
             .pull::<String>(session::INTENDED)
-            .unwrap_or_else(|| request.full_url());
+            .unwrap_or_else(|| crate::support::php_input::full_url(&request.full_url()));
 
         return Ok(Redirect::to(intended).into_response());
     }
 
     let intended = if *request.method() == Method::GET && request.current_route().is_some() {
-        Some(request.full_url())
+        Some(crate::support::php_input::full_url(&request.full_url()))
     } else {
         current.previous_url()
     };
@@ -35,6 +35,6 @@ pub async fn authenticate(auth: Auth<User>, request: Request, next: Next) -> lar
     }
 
     Ok(Redirect::to(session::login_url())
-        .with_query([("redirect", request.full_url())])
+        .with_query([("redirect", crate::support::php_input::full_url(&request.full_url()))])
         .into_response())
 }

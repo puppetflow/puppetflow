@@ -7,6 +7,10 @@ fn app(env: &Env) -> App {
     if env.get::<String>("APP_NAME").is_none() {
         app.name = "Puppetflow".to_owned();
     }
+    // The runner spawns node from the user's directory, so every path derived from it must be absolute.
+    if let Ok(base_path) = std::path::absolute(&app.base_path) {
+        app.base_path = base_path;
+    }
 
     app
 }

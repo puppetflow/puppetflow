@@ -20,6 +20,19 @@ use crate::support::json;
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.resolve_url_using(|request| {
+            let url = request.url();
+            match url.split_once('?') {
+                Some((path, query)) => match crate::support::php_input::normalized_query(query) {
+                    query if query.is_empty() => path.to_owned(),
+                    query => format!("{path}?{query}"),
+                },
+                None => url.to_owned(),
+            }
+        })
+    }
+
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
         let session = request.session()?.clone();
@@ -51,8 +64,8 @@ impl inertia::Middleware for HandleInertiaRequests {
                     async move || workspaces(user.as_ref()).await
                 }),
             );
-        insert_settings(&mut props).await?;
         props
+            .insert("settings", inertia::lazy(async || settings().await))
             .insert(
                 "workspace_quota",
                 inertia::lazy({
@@ -63,31 +76,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             .insert("impersonating", session.has("impersonate.admin_id"))
             .insert("run_quota", inertia::lazy(async || run_quota().await))
             .insert(
-                "flash.id",
+                "flash",
                 inertia::lazy({
                     let session = session.clone();
-                    async move || flash_id(&session)
-                }),
-            )
-            .insert(
-                "flash.success",
-                inertia::lazy({
-                    let session = session.clone();
-                    async move || session.get::<Value>("success")
-                }),
-            )
-            .insert(
-                "flash.error",
-                inertia::lazy({
-                    let session = session.clone();
-                    async move || session.get::<Value>("error")
-                }),
-            )
-            .insert(
-                "flash.external_app_integration_id",
-                inertia::lazy({
-                    let session = session.clone();
-                    async move || session.get::<Value>("external_app_integration_id")
+                    async move || flash(&session)
                 }),
             );
 
@@ -140,18 +132,40 @@ async fn shared_auth(user: Option<User>, session: &Session) -> laravel::Result<V
 }
 
 async fn current_workspace(user: Option<&User>, session: &Session) -> laravel::Result<Option<Map<String, Value>>> {
-    if user.is_none() {
+    let Some(user) = user else {
         return Ok(None);
+    };
+    if let Some(workspace) = current::remembered().await {
+        let mut array = workspace.to_array()?;
+        if !is_instance_admin(user)
+            && let Some(membership) = db::table("user_workspace")
+                .select(["workspace_id", "role", "created_at", "updated_at"])
+                .filter(col("user_id").eq(user.id.as_str()))
+                .filter(col("workspace_id").eq(workspace.id.as_str()))
+                .first::<Membership>()
+                .await?
+        {
+            array.insert("pivot".to_owned(), pivot(user, &membership));
+        }
+
+        return Ok(Some(array));
     }
-    let workspace = match current::remembered().await {
-        Some(workspace) => Some(workspace),
-        None => match session.get::<String>(auth_session::CURRENT_WORKSPACE) {
-            Some(id) => Workspace::find(id).await?,
-            None => None,
-        },
+    let workspace = match session.get::<String>(auth_session::CURRENT_WORKSPACE) {
+        Some(id) => Workspace::find(id).await?,
+        None => None,
     };
 
     workspace.as_ref().map(Workspace::to_array).transpose()
+}
+
+fn pivot(user: &User, membership: &Membership) -> Value {
+    json!({
+        "user_id": user.id,
+        "workspace_id": membership.workspace_id,
+        "role": membership.role,
+        "created_at": membership.created_at.as_ref().map(json::format),
+        "updated_at": membership.updated_at.as_ref().map(json::format),
+    })
 }
 
 #[derive(db::FromRow)]
@@ -194,17 +208,7 @@ async fn workspaces(user: Option<&User>) -> laravel::Result<Vec<Value>> {
     workspaces
         .iter()
         .map(|workspace| {
-            let pivot = memberships.get(&workspace.id).map(|membership| {
-                json!({
-                    "user_id": user.id,
-                    "workspace_id": membership.workspace_id,
-                    "role": membership.role,
-                    "created_at": membership.created_at.as_ref().map(json::format),
-                    "updated_at": membership.updated_at.as_ref().map(json::format),
-                })
-            });
-
-            workspace_summary(workspace, pivot)
+            workspace_summary(workspace, memberships.get(&workspace.id).map(|membership| pivot(user, membership)))
         })
         .collect()
 }
@@ -228,59 +232,44 @@ fn workspace_summary(workspace: &Workspace, pivot: Option<Value>) -> laravel::Re
     Ok(summary)
 }
 
-async fn insert_settings(props: &mut Props) -> laravel::Result<()> {
+async fn settings() -> laravel::Result<Value> {
     let config = laravel::config();
     let puppetflow = config.section::<Puppetflow>();
 
-    props
-        .insert(
-            "settings.invitation_requests_enabled",
-            inertia::lazy(async || Setting::invitation_requests_enabled().await),
-        )
-        .insert(
-            "settings.magic_link_enabled",
-            inertia::lazy(async || Setting::magic_link_enabled().await),
-        )
-        .insert(
-            "settings.server_timezone",
-            config.section::<AppSettings>().timezone.clone(),
-        )
-        .insert("settings.max_flow_timeout_seconds", puppetflow.max_flow_timeout_seconds)
-        .insert(
-            "settings.default_user_agent",
-            Workspace::instance_default_user_agent().unwrap_or_default(),
-        )
-        .insert(
-            "settings.default_language",
-            Workspace::instance_default_language().unwrap_or_default(),
-        )
-        .insert(
-            "settings.grabber_chrome_store_url",
-            puppetflow.grabber_chrome_store_url.clone(),
-        )
-        .insert(
-            "settings.grabber_firefox_store_url",
-            puppetflow.grabber_firefox_store_url.clone(),
-        )
-        .insert("settings.documentation_url", puppetflow.documentation_url.clone())
-        .insert("settings.queues_counter", puppetflow.queues_counter)
-        .insert(
-            "settings.media_upload",
-            json!({
-                "transport": media::transport::current(),
-                "checksum_algorithm": media::transport::checksum_algorithm(),
-                "max_file_bytes": puppetflow.media.max_upload_bytes,
-                "max_files": puppetflow.media.max_upload_files,
-            }),
-        );
-
-    if let Value::Object(frontend) = serde_json::to_value(feature_flags::frontend_settings().await?)? {
-        for (key, value) in frontend {
-            props.insert(format!("settings.{key}"), value);
-        }
+    let mut settings = json!({
+        "invitation_requests_enabled": Setting::invitation_requests_enabled().await?,
+        "magic_link_enabled": Setting::magic_link_enabled().await?,
+        "server_timezone": config.section::<AppSettings>().timezone,
+        "max_flow_timeout_seconds": puppetflow.max_flow_timeout_seconds,
+        "default_user_agent": Workspace::instance_default_user_agent().unwrap_or_default(),
+        "default_language": Workspace::instance_default_language().unwrap_or_default(),
+        "grabber_chrome_store_url": puppetflow.grabber_chrome_store_url,
+        "grabber_firefox_store_url": puppetflow.grabber_firefox_store_url,
+        "documentation_url": puppetflow.documentation_url,
+        "queues_counter": puppetflow.queues_counter,
+        "media_upload": {
+            "transport": media::transport::current(),
+            "checksum_algorithm": media::transport::checksum_algorithm(),
+            "max_file_bytes": puppetflow.media.max_upload_bytes,
+            "max_files": puppetflow.media.max_upload_files,
+        },
+    });
+    if let (Value::Object(settings), Value::Object(frontend)) =
+        (&mut settings, serde_json::to_value(feature_flags::frontend_settings().await?)?)
+    {
+        settings.extend(frontend);
     }
 
-    Ok(())
+    Ok(settings)
+}
+
+fn flash(session: &Session) -> Value {
+    json!({
+        "id": flash_id(session),
+        "success": session.get::<Value>("success"),
+        "error": session.get::<Value>("error"),
+        "external_app_integration_id": session.get::<Value>("external_app_integration_id"),
+    })
 }
 
 async fn workspace_quota(user: Option<&User>) -> laravel::Result<Option<Value>> {

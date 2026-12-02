@@ -13,6 +13,7 @@ use super::{authorized_flow, error, model_not_found};
 use crate::models::{Flow, FlowRun, User};
 use crate::policies::FlowRunPolicy;
 use crate::proprietary::authorization::visibility;
+use crate::services::flow::serialization as flow_serialization;
 use crate::proprietary::services::feature_flags;
 use crate::services::runs::serialization::{self, Projection, RUN_COLUMNS};
 use crate::services::runtime::signals::{self, SignalResult};
@@ -21,54 +22,6 @@ use crate::services::storage::queries::{self, ArtifactFile};
 use crate::services::storage::responses;
 
 const ARTIFACT_API_TYPES: [&str; 2] = ["screenshots", "downloads"];
-
-/// The `flow_runs` columns in table order, as a route-bound run serializes.
-const TABLE_COLUMNS: &[&str] = &[
-    "id",
-    "flow_id",
-    "triggered_by",
-    "trigger_type",
-    "status",
-    "input",
-    "output",
-    "error_message",
-    "console_logs",
-    "code_snapshot",
-    "duration_ms",
-    "screenshots_count",
-    "downloads_count",
-    "created_at",
-    "updated_at",
-    "has_recording",
-    "webhook_info",
-    "resolved_secrets",
-    "trigger_id",
-    "action_results",
-    "legend",
-    "meta",
-    "running_at",
-    "action_logs",
-    "internal_meta",
-    "runtime_wait_id",
-    "runtime_waiting_at",
-    "runtime_continue_requested_at",
-    "runtime_consumed_wait_id",
-    "runtime_consumed_at",
-    "cancellation_requested_at",
-    "is_production",
-    "manual_run_score_audit",
-    "queue_index",
-    "flow_version_id",
-    "runtime_validation_message",
-    "proxy_snapshot",
-    "recording_size_bytes",
-    "screenshots_size_bytes",
-    "downloads_size_bytes",
-    "flow_data_size_bytes",
-    "console_logs_size_bytes",
-    "storage_size_bytes",
-    "sniff_bodies_size_bytes",
-];
 
 #[derive(serde::Deserialize)]
 pub struct FlowParams {
@@ -157,11 +110,13 @@ pub async fn show(
     let input = input::all(&request);
     let visible = visible_fields(&input);
     let recording_enabled = feature_flags::enabled("recording_enabled").await?;
-    let mut data = match serialization::client_run(&run, Projection::list(TABLE_COLUMNS).visible(&visible)).await? {
+    let mut data = match serialization::client_run(&run, Projection::list(RUN_COLUMNS).visible(&visible)).await? {
         Value::Object(data) => data,
         _ => Map::new(),
     };
     apply_listed_fields(&mut data, &run, recording_enabled);
+    let index = data.keys().position(|key| key == "trigger").unwrap_or(data.len());
+    data.shift_insert(index, "flow".to_owned(), flow_serialization::flow_value(&flow));
 
     let wait_id = run.runtime_wait_id.map(|wait_id| wait_id.to_string());
     data.insert(
@@ -194,8 +149,8 @@ pub async fn result(
     Ok(Json(json!({
         "run_id": run.id,
         "status": run.status,
-        "output": redacted.remove("output").unwrap_or(Value::Null),
-        "error_message": redacted.remove("error_message").unwrap_or(Value::Null),
+        "output": redacted.shift_remove("output").unwrap_or(Value::Null),
+        "error_message": redacted.shift_remove("error_message").unwrap_or(Value::Null),
         "duration_ms": run.duration_ms,
     }))
     .into_response())

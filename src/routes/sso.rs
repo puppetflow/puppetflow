@@ -1,8 +1,9 @@
 // Licensed under the Puppetflow Proprietary License. See LICENSE_PROPRIETARY.md.
 
-use laravel::http::middleware::{PreventRequestForgery, Throttle};
+use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
+use crate::http::middleware::throttle;
 use crate::proprietary::http::handlers::admin::sso as admin_sso;
 use crate::proprietary::http::handlers::auth::sso;
 
@@ -14,14 +15,14 @@ pub fn public(route: &mut Router) {
     route.get("/sso/saml/metadata", sso::saml_metadata);
     route
         .post("/sso/ldap/login", sso::ldap_login)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
 }
 
 pub fn authenticated(route: &mut Router) {
     route.get("/profile/sso/saml/link", sso::saml_link);
     route
         .post("/profile/sso/ldap/link", sso::ldap_link)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
     route.delete("/profile/sso/{type}", sso::unlink);
 }
 

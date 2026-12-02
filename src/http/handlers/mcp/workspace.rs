@@ -10,6 +10,7 @@ use crate::http::CurrentContext;
 use crate::models::{Flow, McpAccessToken, McpOauthClient, McpOauthConnection, User, Workspace, WorkspaceMcpSetting};
 use crate::proprietary::policies::{FlowPolicy, WorkspacePolicy};
 use crate::proprietary::services::feature_flags;
+use crate::rules::{DistinctItem, PhpBoolean, php_bool};
 use crate::services::mcp::{broker, oauth_client, tool_service};
 
 /// The schemes Laravel's `url` rule accepts without parameters.
@@ -331,10 +332,10 @@ const LARAVEL_URL_SCHEMES: &[&str] = &[
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateSetting {
-    #[validate(required)]
-    enabled: bool,
-    #[validate(required)]
-    include_unexposed_flow_previews: bool,
+    #[validate(required, PhpBoolean)]
+    enabled: Value,
+    #[validate(required, PhpBoolean)]
+    include_unexposed_flow_previews: Value,
     enabled_tools: Option<Vec<String>>,
 }
 
@@ -375,7 +376,7 @@ pub struct UpdateFlow {
 pub struct BulkUpdateFlows {
     #[validate(required)]
     available_in_mcp: bool,
-    #[validate(distinct)]
+    #[validate(each(DistinctItem))]
     flow_ids: Option<Vec<String>>,
 }
 
@@ -417,8 +418,8 @@ pub async fn update(
     let setting = WorkspaceMcpSetting::update_or_create(
         WorkspaceMcpSetting::workspace_id.eq(&workspace.id),
         create!(WorkspaceMcpSetting {
-            enabled: input.enabled,
-            include_unexposed_flow_previews: input.include_unexposed_flow_previews,
+            enabled: php_bool(&input.enabled),
+            include_unexposed_flow_previews: php_bool(&input.include_unexposed_flow_previews),
             enabled_tools: Some(json!(enabled_tools)),
             ..
         }),

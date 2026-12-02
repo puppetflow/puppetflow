@@ -6,6 +6,7 @@ use laravel::model::create;
 
 use crate::models::{Flow, FlowUserCookieJar};
 use crate::services::storage::{deletions, paths};
+use crate::support::assoc;
 use crate::support::crypt::SafeEncrypted;
 
 /// Cookie jars by filename (`<profile>.json`), as compact JSON.
@@ -209,7 +210,7 @@ fn read_local_jars(directory: &Path) -> laravel::Result<CookieJars> {
                 "Cookie jar {filename} must contain a JSON array."
             )));
         }
-        jars.insert(filename, serde_json::to_string(&decoded)?);
+        jars.insert(filename, serde_json::to_string(&assoc::php_roundtrip(decoded))?);
     }
 
     Ok(jars)
@@ -291,7 +292,7 @@ async fn write_profile(flow: &Flow, user_id: &str, profile_name: &str, cookies: 
             & FlowUserCookieJar::user_id.eq(user_id)
             & FlowUserCookieJar::jar_name.eq(profile_name),
         create!(FlowUserCookieJar {
-            cookies: SafeEncrypted::new(decoded)?,
+            cookies: SafeEncrypted::new(assoc::php_roundtrip(decoded))?,
             ..
         }),
     )

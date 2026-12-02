@@ -73,7 +73,7 @@ pub async fn index(
 
     let ai_models = query
         .with((AiModel::user, AiModel::ai_integration, AiModel::team))
-        .order_by(db::raw!("COALESCE(\"group\", '') ASC"))
+        .order_by(db::raw!("COALESCE(\"group\", '')"))
         .order_by(AiModel::name)
         .get()
         .await?;

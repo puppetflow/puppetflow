@@ -3,10 +3,11 @@ use laravel::http::{Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::models::User;
 use crate::services::mcp::broker;
+use crate::support::php_input;
 
 #[laravel::query]
 pub struct AuthorizationQuery {
@@ -46,11 +47,16 @@ pub struct TokenExchange {
     code_verifier: String,
 }
 
-pub async fn show_authorization(
-    auth: Auth<User>,
-    Query(query): Query<AuthorizationQuery>,
-    request: Request,
-) -> laravel::Result<Response> {
+pub async fn show_authorization(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+    let query = match request.query::<AuthorizationQuery>().await {
+        Ok(query) => query,
+        Err(error) => {
+            let Some(invalid) = error.downcast_ref::<InvalidInput>() else {
+                return Err(error);
+            };
+            return Err(with_callback_error(invalid, &request).into());
+        }
+    };
     ensure_callback(&query.redirect_uri)?;
     broker::ensure_available().await?;
 
@@ -142,6 +148,26 @@ pub async fn revoke(request: Request) -> laravel::Result<Response> {
     }
 
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// The query's rule errors, with the callback check that PHP validates among them.
+fn with_callback_error(invalid: &InvalidInput, request: &Request) -> InvalidInput {
+    let input = php_input::query(request.uri().query());
+    let redirect_uri = input.get("redirect_uri").and_then(Value::as_str);
+    let callback = broker::configured_callback_url();
+    if invalid.errors().contains_key("redirect_uri")
+        || redirect_uri.is_none_or(|uri| Some(uri) == callback.as_deref() && !uri.is_empty())
+    {
+        return invalid.clone();
+    }
+
+    let mut errors = InvalidInput::new().with("redirect_uri", "The selected redirect uri is invalid.");
+    for (field, messages) in invalid.errors() {
+        for message in messages {
+            errors.add(field, message);
+        }
+    }
+    errors
 }
 
 fn ensure_callback(redirect_uri: &str) -> laravel::Result<()> {

@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::auth::Authenticated;
+use laravel::auth::{Auth, Authenticated};
 use laravel::db;
-use laravel::hash::{self, Password};
+use laravel::hash::Password;
 use laravel::http::{StatusCode, UploadedFile};
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
@@ -256,12 +256,8 @@ pub async fn reset_onboarding(Authenticated(user): Authenticated<User>) -> larav
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn update_password(
-    Authenticated(mut user): Authenticated<User>,
-    Valid(form): Valid<UpdatePassword>,
-) -> laravel::Result<Redirect> {
-    let password = hash::make(form.password.as_str()).await?;
-    update!(user { password }).await?;
+pub async fn update_password(auth: Auth<User>, Valid(form): Valid<UpdatePassword>) -> laravel::Result<Redirect> {
+    auth.update_password(&form.password).await?;
 
     Ok(Redirect::back().with_success("Password changed."))
 }
@@ -390,7 +386,7 @@ async fn triggers(user: &User, workspace_id: &str) -> laravel::Result<Vec<Value>
                 _ => Map::new(),
             };
             for relation in ["flow", "user", "team"] {
-                attributes.remove(relation);
+                attributes.shift_remove(relation);
             }
             for (key, value) in [
                 ("last_triggered_at", &trigger.last_triggered_at),
@@ -399,7 +395,7 @@ async fn triggers(user: &User, workspace_id: &str) -> laravel::Result<Vec<Value>
             ] {
                 attributes.insert(key.to_owned(), json!(value.as_ref().map(php_date)));
             }
-            attributes.insert("config".to_owned(), json!(trigger.config));
+            crate::support::json::insert_after(&mut attributes, "input_template", "config", json!(trigger.config));
             attributes.insert(
                 "endpoint_url".to_owned(),
                 json!(laravel::url::to(&format!(
@@ -415,6 +411,8 @@ async fn triggers(user: &User, workspace_id: &str) -> laravel::Result<Vec<Value>
                         "name": flow.name,
                         "proxy_mode": flow.proxy_mode,
                         "workspace_proxy_id": flow.workspace_proxy_id,
+                        "icon_url": null,
+                        "library_locked": false,
                     })
                 }),
             );

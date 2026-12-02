@@ -16,6 +16,7 @@ use crate::proprietary::authorization::visibility::{SharedColumns, shared_use, s
 use crate::proprietary::authorization::{assignment, scope};
 use crate::proprietary::policies::{IntegrationPolicy, NotificationChannelPolicy};
 use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, ExistsIn, PhpArray, PhpNullableString, PhpString, PhpStringValue};
 use crate::services::explorer::ownership;
 use crate::services::notification;
 use crate::support::ids;
@@ -29,26 +30,17 @@ pub struct ChannelFilters {
     scope: Option<String>,
 }
 
+/// Every field is untyped so that the input always decodes and [`ValidatesRequest::rules`] can
+/// check `config.chat_id` in PHP's order, even when `config` is missing or isn't an object.
 #[laravel::input]
 pub struct StoreChannel {
-    #[validate(required, max_length(255))]
-    name: String,
-    #[validate(required)]
-    messenger_integration_id: String,
-    config: ChannelConfig,
-    scope: Sometimes<String>,
-    team_id: Option<String>,
-    #[validate(max_length(100))]
-    group: Option<String>,
-    #[validate(exists(User::id))]
-    user_id: Option<String>,
-}
-
-#[laravel::input]
-pub struct ChannelConfig {
-    #[validate(required)]
-    chat_id: String,
-    chat_name: Option<String>,
+    name: Option<Value>,
+    messenger_integration_id: Option<Value>,
+    config: Option<Value>,
+    scope: Option<Value>,
+    team_id: Option<Value>,
+    group: Option<Value>,
+    user_id: Option<Value>,
 }
 
 impl ValidatesRequest for StoreChannel {
@@ -56,18 +48,33 @@ impl ValidatesRequest for StoreChannel {
         request.authenticated().await
     }
 
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
+    async fn rules(&self, _request: &Request, _rules: Rules) -> laravel::Result<Rules> {
+        Ok(Rules::new()
+            .field("name", [Rule::required(), Rule::custom(PhpStringValue), Rule::max_length(255)])
+            .field("messenger_integration_id", [Rule::required(), Rule::custom(PhpStringValue)])
+            .field("config", [Rule::required(), Rule::custom(PhpArray)])
+            .field("config.chat_id", [Rule::required(), Rule::custom(PhpStringValue)])
+            .field("config.chat_name", [Rule::custom(PhpNullableString)])
+            .field("scope", [Rule::custom(AllowedScope::user())])
+            .field("team_id", [Rule::custom(PhpNullableString)])
+            .field("group", [Rule::custom(PhpNullableString), Rule::max_length(100)])
+            .nullable("group")
+            .field("user_id", [Rule::custom(PhpNullableString), Rule::custom(ExistsIn::id("users"))]))
     }
+}
+
+fn input_string(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::to_owned)
 }
 
 #[laravel::input]
 pub struct UpdateChannel {
-    #[validate(max_length(255))]
+    #[validate(PhpString, max_length(255))]
     name: Sometimes<String>,
     messenger_integration_id: Sometimes<String>,
     config: Sometimes<Map<String, Value>>,
     is_active: Sometimes<bool>,
+    #[validate(AllowedScope::user())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(max_length(100))]
@@ -80,14 +87,6 @@ impl ValidatesRequest for UpdateChannel {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
-}
-
-async fn scope_rule(rules: Rules) -> laravel::Result<Rules> {
-    Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("user").await?)]))
 }
 
 pub async fn index(
@@ -143,7 +142,7 @@ pub async fn index(
     }
 
     let channels = query
-        .order_by(db::raw!("COALESCE(\"group\", '') ASC"))
+        .order_by(db::raw!("COALESCE(\"group\", '')"))
         .order_by(NotificationChannel::name)
         .get()
         .await?;
@@ -154,7 +153,7 @@ pub async fn index(
     for channel in &channels {
         let can_use = user.can(NotificationChannelPolicy::r#use, channel).await?;
         let mut map = channel_json(channel, &roles, can_use.then(|| chat_config(channel)));
-        map.insert("can_use".to_owned(), Value::Bool(can_use));
+        crate::support::json::insert_after(&mut map, "owner_workspace_role", "can_use", Value::Bool(can_use));
         channel_values.push(Value::Object(map));
     }
 
@@ -203,30 +202,29 @@ pub async fn store(
     let expects_json = request.expects_json();
     let input: StoreChannel = request.validate().await?;
     let workspace_id = workspace.id.as_str();
-    let team_id = ownership::resolve_workspace_team_id(input.team_id.as_deref(), workspace_id).await?;
+    let team_id =
+        ownership::resolve_workspace_team_id(input_string(input.team_id.as_ref()).as_deref(), workspace_id).await?;
 
-    let scope = input.scope.present().cloned().unwrap_or_else(|| "user".to_owned());
+    let scope = input_string(input.scope.as_ref()).unwrap_or_else(|| "user".to_owned());
+    let requested_owner = input_string(input.user_id.as_ref());
     let owner_id =
-        ownership::resolve_owner_id(&user, workspace_id, &user.id, input.user_id.as_deref(), "user_id").await?;
+        ownership::resolve_owner_id(&user, workspace_id, &user.id, requested_owner.as_deref(), "user_id").await?;
     let team_id = if scope == "team" { team_id } else { None };
     assignment::validate(workspace_id, &owner_id, &scope, team_id.as_deref(), None, None).await?;
 
-    let integration = messenger_integration(workspace_id, &input.messenger_integration_id).await?;
+    let integration_id = input_string(input.messenger_integration_id.as_ref()).unwrap_or_default();
+    let integration = messenger_integration(workspace_id, &integration_id).await?;
     user.authorize(IntegrationPolicy::r#use, &integration).await?;
 
-    let config = json!({
-        "chat_id": input.config.chat_id,
-        "chat_name": input.config.chat_name,
-    });
     let channel = create!(NotificationChannel {
         id: ids::generate(NotificationChannel::ID_PREFIX),
-        name: input.name,
+        name: input_string(input.name.as_ref()).unwrap_or_default(),
         provider: &integration.provider,
         messenger_integration_id: Some(integration.id.clone()),
-        config: Some(config),
+        config: input.config,
         scope: scope,
         team_id: team_id,
-        group: input.group,
+        group: input_string(input.group.as_ref()).filter(|group| !group.is_empty()),
         workspace_id: workspace_id,
         user_id: owner_id,
     })
@@ -550,7 +548,7 @@ fn channel_json(
             ("updated_at", channel.updated_at.as_ref()),
         ],
     );
-    map.insert("config".to_owned(), config.unwrap_or(Value::Null));
+    crate::support::json::insert_after(&mut map, "provider", "config", config.unwrap_or(Value::Null));
     summary::with_owner_role(&mut map, roles, Some(&channel.user_id));
     map.insert("user".to_owned(), summary::user(channel.user.try_loaded()));
     map.insert(

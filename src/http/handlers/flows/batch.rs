@@ -5,15 +5,16 @@ use laravel::validation::Sometimes;
 use crate::http::{CurrentContext, back_with_error, back_with_success};
 use crate::models::{Flow, Folder};
 use crate::proprietary::policies::{FlowPolicy, FolderPolicy};
+use crate::rules::DistinctItem;
 use crate::services::flow::persistence;
 use crate::services::workspace::cascade;
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyBatch {
-    #[validate(distinct)]
+    #[validate(each(DistinctItem))]
     ids: Sometimes<Vec<String>>,
-    #[validate(distinct)]
+    #[validate(each(DistinctItem))]
     folder_ids: Sometimes<Vec<String>>,
 }
 

@@ -20,6 +20,62 @@ pub fn query(query: Option<&str>) -> Value {
     normalize(form(pairs))
 }
 
+/// The URL as Laravel's `Request::fullUrl` reports it: no trailing slash on the path (the root is
+/// `http://host`) and the query normalized like Symfony's `getQueryString`.
+pub fn full_url(url: &str) -> String {
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    let base = base.trim_end_matches('/');
+    let query = normalized_query(query);
+    if query.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}?{query}")
+    }
+}
+
+/// The query string as Symfony's `Request::normalizeQueryString` rebuilds it: decoded like PHP, top-level
+/// keys sorted (`ksort`) and re-encoded by `http_build_query` with RFC 3986 escaping.
+pub fn normalized_query(query: &str) -> String {
+    let pairs = query.split('&').filter(|pair| !pair.is_empty()).map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (decode(key), Value::String(decode(value)))
+    });
+    let Value::Object(map) = form(pairs) else {
+        return String::new();
+    };
+    let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+    entries.sort_by(
+        |(left, _), (right, _)| match (left.parse::<i64>(), right.parse::<i64>()) {
+            (Ok(left), Ok(right)) => left.cmp(&right),
+            _ => left.cmp(right),
+        },
+    );
+    let mut parts = Vec::new();
+    for (key, value) in &entries {
+        build_query(&urlencoding::encode(key), value, &mut parts);
+    }
+
+    parts.join("&")
+}
+
+fn build_query(prefix: &str, value: &Value, parts: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, item) in map {
+                build_query(&format!("{prefix}%5B{}%5D", urlencoding::encode(key)), item, parts);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                build_query(&format!("{prefix}%5B{index}%5D"), item, parts);
+            }
+        }
+        Value::String(text) => parts.push(format!("{prefix}={}", urlencoding::encode(text))),
+        Value::Null => {}
+        other => parts.push(format!("{prefix}={}", urlencoding::encode(&other.to_string()))),
+    }
+}
+
 /// Named values nested as PHP registers request variables: `a[b][]` appends to `b` of `a`, and
 /// `.` or spaces in a top-level name become `_`.
 pub fn form(pairs: impl IntoIterator<Item = (String, Value)>) -> Value {

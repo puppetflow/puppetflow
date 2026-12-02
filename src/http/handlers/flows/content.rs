@@ -13,7 +13,7 @@ use crate::models::{
     DataTable, DataTableColumn, Flow, FlowUserInput, FlowVersion, Mailbox, MailboxWatcher, MailboxWatcherRule,
 };
 use crate::proprietary::policies::{DataTablePolicy, FlowPolicy, MailboxWatcherPolicy};
-use crate::rules::{NodalGraphContext, ValidDraftNodalGraph, nodal_catalog_entries, validate_nodal_graph};
+use crate::rules::{NodalGraphContext, PhpString, ValidDraftNodalGraph, nodal_catalog_entries, validate_nodal_graph};
 use crate::services::flow::persistence;
 use crate::services::flow::query::editor;
 use crate::services::flow::serialization::{date, is_library_locked};
@@ -35,7 +35,7 @@ static DATA_TABLE_ID: LazyLock<Regex> =
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateCode {
-    #[validate(present)]
+    #[validate(present, PhpString)]
     code: String,
     #[validate(ValidDraftNodalGraph)]
     nodal_graph: Sometimes<Option<Value>>,

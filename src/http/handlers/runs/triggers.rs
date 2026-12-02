@@ -4,14 +4,14 @@
 use laravel::db;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{InvalidInput, Sometimes, ValidatesRequest};
 use serde_json::Value;
 
 use crate::http::{CurrentContext, back_with_success};
 use crate::models::{Flow, FlowTrigger, User};
 use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::{FlowPolicy, FlowTriggerPolicy};
-use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, DistinctItem, ExistsUnderRoute, PhpArray, PhpBoolean, PhpString, php_bool};
 use crate::services::explorer::ownership;
 use crate::services::workspace::proxy_access;
 use crate::support::{coerce, ids};
@@ -24,12 +24,15 @@ pub struct StoreTrigger {
     label: String,
     #[validate(max_length(100))]
     group: Option<String>,
+    #[validate(PhpArray)]
     input_template: Option<Value>,
+    #[validate(PhpArray)]
     config: Option<Value>,
     #[validate(one_of("none", "auto", "specific"))]
     proxy_mode: Option<String>,
     #[validate(required_if(proxy_mode, "specific"))]
     workspace_proxy_id: Option<i64>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
 }
@@ -38,25 +41,25 @@ impl ValidatesRequest for StoreTrigger {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
 }
 
 #[laravel::input]
 pub struct UpdateTrigger {
-    #[validate(max_length(255))]
+    #[validate(PhpString, max_length(255))]
     label: Sometimes<String>,
     #[validate(max_length(100))]
     group: Sometimes<Option<String>>,
+    #[validate(PhpArray)]
     input_template: Sometimes<Option<Value>>,
+    #[validate(PhpArray)]
     config: Sometimes<Option<Value>>,
     #[validate(one_of("none", "auto", "specific"))]
     proxy_mode: Sometimes<Option<String>>,
     #[validate(required_if(proxy_mode, "specific"))]
     workspace_proxy_id: Sometimes<Option<i64>>,
-    is_active: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_active: Sometimes<Value>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
@@ -67,21 +70,13 @@ impl ValidatesRequest for UpdateTrigger {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyTriggers {
-    #[validate(required, min_items(1), distinct)]
+    #[validate(required, min_items(1), each(DistinctItem, ExistsUnderRoute::flow("flow_triggers")))]
     ids: Vec<String>,
-}
-
-async fn scope_rule(rules: Rules) -> laravel::Result<Rules> {
-    Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("owner").await?)]))
 }
 
 pub async fn store(
@@ -210,8 +205,8 @@ pub async fn update(
             }
         }
     }
-    if let Sometimes::Present(is_active) = input.is_active {
-        update = update.is_active(is_active);
+    if let Sometimes::Present(is_active) = &input.is_active {
+        update = update.is_active(php_bool(is_active));
     }
     if let Some(scope) = requested_scope {
         update = update.scope(scope);

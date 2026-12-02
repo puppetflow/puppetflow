@@ -1,8 +1,8 @@
-use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::ai_models::integration as ai_integration;
 use crate::http::handlers::integrations::{self, mailbox, messenger};
+use crate::http::middleware::throttle;
 use crate::proprietary::http::handlers::integrations::{github, oauth, repository, repository_webhook, vault};
 
 pub fn web(route: &mut Router) {
@@ -23,7 +23,7 @@ pub fn web(route: &mut Router) {
 
     route
         .post("/integrations/ai/validate", ai_integration::validate)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
     route.get("/integrations/{integration}/ai-usages", ai_integration::usages);
 
     route.post("/integrations/repository/validate", repository::validate);

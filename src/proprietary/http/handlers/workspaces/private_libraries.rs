@@ -4,9 +4,10 @@ use laravel::db;
 use laravel::http::StatusCode;
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{InvalidInput, Sometimes, ValidatesRequest};
 use serde_json::{Value, json};
 
+use crate::support::like::like;
 use crate::dto::library::LibraryManifest;
 use crate::http::CurrentContext;
 use crate::http::handlers::workspaces::shared::{iso8601, names, summary, summary_id};
@@ -15,6 +16,7 @@ use crate::proprietary::authorization::assignment;
 use crate::proprietary::models::PrivateLibrary;
 use crate::proprietary::policies::WorkspacePolicy;
 use crate::proprietary::services::feature_flags;
+use crate::rules::AllowedScope;
 use crate::services::explorer::ownership;
 use crate::services::flow::persistence;
 use crate::services::library::catalog;
@@ -29,7 +31,7 @@ pub struct PrivateLibraryForm {
     url: String,
     #[validate(max_length(255), regex(r"\A[A-Za-z0-9._/-]+\n?\z"))]
     branch: Option<String>,
-    #[validate(required)]
+    #[validate(required, AllowedScope::owner())]
     visibility: String,
     #[validate(exists(User::id))]
     user_id: Option<String>,
@@ -41,13 +43,6 @@ pub struct PrivateLibraryForm {
 impl ValidatesRequest for PrivateLibraryForm {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         Ok(request.authenticated().await?)
-    }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules.field(
-            "visibility",
-            [Rule::one_of(feature_flags::allowed_scopes("owner").await?)],
-        ))
     }
 }
 
@@ -220,7 +215,7 @@ pub async fn destroy(
         let linked_key = format!("private:{}:%", private_library.id);
         let flows = Flow::query()
             .filter(Flow::workspace_id.eq(&private_library.workspace_id))
-            .filter(Flow::library_external_key.like(&linked_key))
+            .filter(like(Flow::library_external_key, &linked_key)?)
             .get()
             .await?;
         for flow in flows {
@@ -228,7 +223,7 @@ pub async fn destroy(
         }
         Snippet::query()
             .filter(Snippet::workspace_id.eq(&private_library.workspace_id))
-            .filter(Snippet::library_external_key.like(&linked_key))
+            .filter(like(Snippet::library_external_key, &linked_key)?)
             .delete()
             .await?;
     }

@@ -13,6 +13,7 @@ use crate::proprietary::dto::user_variable::VaultReferenceInput;
 use crate::proprietary::models::WorkspaceTeam;
 use crate::proprietary::policies::{IntegrationPolicy, UserVariablePolicy};
 use crate::proprietary::services::feature_flags;
+use crate::rules::DistinctItem;
 use crate::services::explorer::ownership;
 use crate::support::crypt::SafeEncrypted;
 use crate::support::ids;
@@ -86,7 +87,7 @@ pub struct ImportVariables {
 
 #[laravel::input]
 pub struct ImportedVariable {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), DistinctItem)]
     key: String,
     value: Option<String>,
     #[validate(required, one_of("text", "secret", "object", "array", "json"))]

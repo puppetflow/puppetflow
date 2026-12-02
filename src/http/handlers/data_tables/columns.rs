@@ -7,7 +7,8 @@ use super::{authorize_update, can_update_in_workspace};
 use crate::enums::DataTableColumnType;
 use crate::http::CurrentContext;
 use crate::models::{DataTable, DataTableColumn};
-use crate::services::data_table::{column_json, schema};
+use crate::rules::DistinctItem;
+use crate::services::data_table::{CREATED_COLUMN_KEYS, column_json, schema, with_leading_keys};
 
 #[laravel::input]
 pub struct StoreDataTableColumn {
@@ -18,8 +19,8 @@ pub struct StoreDataTableColumn {
         not_one_of("id", "ID", "created_at", "CREATED_AT", "updated_at", "UPDATED_AT")
     )]
     pub name: String,
-    #[validate(required)]
-    pub r#type: DataTableColumnType,
+    #[validate(required, one_of("string", "number", "boolean", "datetime"))]
+    pub r#type: String,
     #[validate(min_value(0))]
     pub position: Sometimes<i64>,
 }
@@ -84,7 +85,7 @@ impl ValidatesRequest for UpdateDataTableColumn {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ReorderDataTableColumns {
-    #[validate(required, distinct, each(required))]
+    #[validate(required, each(required, DistinctItem))]
     pub ids: Vec<String>,
 }
 
@@ -95,9 +96,14 @@ pub async fn store(
 ) -> laravel::Result<Response> {
     let input: StoreDataTableColumn = request.validate().await?;
     authorize_update(&user, &workspace.id, &table).await?;
-    let column = schema::add_column(&table, &input.name, input.r#type, input.position.present().copied()).await?;
+    let kind = DataTableColumnType::try_from_value(&input.r#type).ok_or_else(|| laravel::abort(422))?;
+    let column = schema::add_column(&table, &input.name, kind, input.position.present().copied()).await?;
 
-    Ok((StatusCode::CREATED, Json(column_json(&column))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(with_leading_keys(column_json(&column), CREATED_COLUMN_KEYS)),
+    )
+        .into_response())
 }
 
 pub async fn update(

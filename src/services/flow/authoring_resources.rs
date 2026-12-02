@@ -5,6 +5,7 @@ use laravel::auth::Authorizable;
 use laravel::db::{self, Condition, col};
 use serde_json::{Map, Value, json};
 
+use crate::support::like::like;
 use crate::enums::IntegrationCategoryEnum;
 use crate::models::{
     AiModel, DataTable, DataTableColumn, Flow, MailboxWatcher, MediaAsset, NotificationChannel, Snippet,
@@ -94,9 +95,17 @@ struct Filter<'a> {
 }
 
 impl Filter<'_> {
-    fn search_in(&self, columns: &[&str]) -> Option<Condition> {
-        self.search
-            .map(|search| db::any(columns.iter().map(|column| col(*column).contains(search))))
+    fn search_in(&self, columns: &[&str]) -> laravel::Result<Option<Condition>> {
+        let Some(search) = self.search else {
+            return Ok(None);
+        };
+        let pattern = format!("%{search}%");
+        let conditions = columns
+            .iter()
+            .map(|column| like(col(*column), &pattern))
+            .collect::<laravel::Result<Vec<_>>>()?;
+
+        Ok(Some(db::any(conditions)))
     }
 }
 
@@ -121,7 +130,7 @@ async fn ai_models(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
             "ai_models.ai_model_id",
             "ai_models.group",
             "ai_models.id",
-        ]))
+        ])?)
         .order_by("name");
     if !filter.ids.is_empty() {
         query = query.filter(AiModel::id.is_in(filter.ids));
@@ -179,7 +188,7 @@ async fn notification_channels(filter: &Filter<'_>) -> laravel::Result<Vec<Value
             "notification_channels.provider",
             "notification_channels.group",
             "notification_channels.id",
-        ]))
+        ])?)
         .order_by("name");
     if !filter.ids.is_empty() {
         query = query.filter(NotificationChannel::id.is_in(filter.ids));
@@ -234,7 +243,7 @@ async fn mailbox_watchers(flow: &Flow, filter: &Filter<'_>) -> laravel::Result<V
                 .scope("mailbox_watchers.scope")
                 .team("mailbox_watchers.team_id"),
         ))
-        .filter(filter.search_in(&["mailbox_watchers.name", "mailbox_watchers.group", "mailbox_watchers.id"]))
+        .filter(filter.search_in(&["mailbox_watchers.name", "mailbox_watchers.group", "mailbox_watchers.id"])?)
         .order_by("mailbox_watchers.name");
     if !filter.ids.is_empty() {
         query = query.filter(col("mailbox_watchers.id").is_in(filter.ids));
@@ -268,7 +277,7 @@ async fn data_tables(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
             "data_tables.description",
             "data_tables.group",
             "data_tables.id",
-        ]))
+        ])?)
         .order_by("name");
     if !filter.ids.is_empty() {
         query = query.filter(DataTable::id.is_in(filter.ids));
@@ -329,7 +338,7 @@ async fn media_assets(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
             filter.context,
             &SharedColumns::of("media_assets").scope("visibility"),
         ))
-        .filter(filter.search_in(&["media_assets.name", "media_assets.original_filename", "media_assets.id"]))
+        .filter(filter.search_in(&["media_assets.name", "media_assets.original_filename", "media_assets.id"])?)
         .order_by("name");
     if !filter.ids.is_empty() {
         query = query.filter(MediaAsset::id.is_in(filter.ids));
@@ -379,7 +388,7 @@ async fn variables(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
     let mut query = UserVariable::query()
         .filter(UserVariable::stale.eq(false))
         .filter(shared_use(filter.context, &SharedColumns::of("user_variables")))
-        .filter(filter.search_in(&["user_variables.key", "user_variables.group", "user_variables.id"]))
+        .filter(filter.search_in(&["user_variables.key", "user_variables.group", "user_variables.id"])?)
         .order_by("key");
     if !filter.ids.is_empty() {
         query = query.filter(UserVariable::id.is_in(filter.ids));
@@ -423,7 +432,7 @@ async fn snippets(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
             "snippets.description",
             "snippets.group",
             "snippets.id",
-        ]))
+        ])?)
         .order_by("label");
     if !filter.ids.is_empty() {
         query = query.filter(Snippet::id.is_in(filter.ids));
@@ -484,7 +493,7 @@ async fn workspace_proxies(filter: &Filter<'_>) -> laravel::Result<Vec<Value>> {
             "workspace_proxies.group",
             "workspace_proxies.country_code",
             "workspace_proxies.id",
-        ]))
+        ])?)
         .order_by("label");
     if !filter.ids.is_empty() {
         let ids: Vec<i64> = filter.ids.iter().filter_map(|id| id.parse().ok()).collect();

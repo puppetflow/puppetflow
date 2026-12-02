@@ -34,7 +34,7 @@ pub struct RegisterForm {
     name: String,
     #[validate(required, email, max_length(255), unique(User::email))]
     email: String,
-    #[validate(required, password, confirmed)]
+    #[validate(required, confirmed, password)]
     password: Password,
     #[validate(timezone)]
     timezone: Option<String>,

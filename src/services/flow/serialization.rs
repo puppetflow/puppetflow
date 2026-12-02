@@ -33,6 +33,19 @@ pub fn flow(flow: &Flow) -> Map<String, Value> {
     attributes
 }
 
+/// Adds an attribute the way Eloquent's `setAttribute` and `withCount` do: after the columns, before
+/// the appended `icon_url` and `library_locked` and the relations.
+pub fn insert_flow_attribute(attributes: &mut Map<String, Value>, key: &str, value: Value) {
+    match attributes.keys().position(|existing| existing == "icon_url") {
+        Some(index) => {
+            attributes.shift_insert(index, key.to_owned(), value);
+        }
+        None => {
+            attributes.insert(key.to_owned(), value);
+        }
+    }
+}
+
 pub fn flow_value(flow: &Flow) -> Value {
     Value::Object(self::flow(flow))
 }
@@ -86,7 +99,7 @@ pub fn icon_url(flow: &Flow) -> Option<String> {
     icon_url_versioned(flow, version)
 }
 
-fn icon_url_versioned(flow: &Flow, version: i64) -> Option<String> {
+pub fn icon_url_versioned(flow: &Flow, version: i64) -> Option<String> {
     let path = flow.icon_upload_path.as_deref().filter(|path| !path.is_empty())?;
     if flow.icon_type != "upload" {
         return None;

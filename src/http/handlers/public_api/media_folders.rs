@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::input::{self, Rule};
 use super::{api_resource, api_workspace, iso8601, json_status, reject_combined_placement, team_names, user_names};
+use crate::support::like::like;
 use crate::models::{MediaAsset, MediaFolder, User};
 use crate::policies::Ability;
 use crate::proprietary::authorization::AuthorizationContext;
@@ -63,7 +64,7 @@ pub async fn index(
         &SharedColumns::of("media_folders").scope("visibility"),
     ));
     if let Some(search) = input::string(&input, "search") {
-        query = query.filter(MediaFolder::name.like(format!("%{search}%").as_str()));
+        query = query.filter(like(MediaFolder::name, format!("%{search}%"))?);
     }
     if input.contains_key("parent_id") {
         query = match input::string(&input, "parent_id").filter(|parent_id| !parent_id.is_empty()) {

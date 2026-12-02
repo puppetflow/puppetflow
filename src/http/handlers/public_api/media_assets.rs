@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::input::{self, Rule};
 use super::{api_resource, api_workspace, iso8601, json_status, reject_combined_placement, team_names, user_names};
+use crate::support::like::like;
 use crate::config::puppetflow::Puppetflow;
 use crate::models::{MediaAsset, StoredUpload, User};
 use crate::policies::Ability;
@@ -100,7 +101,7 @@ pub async fn index(
     if let Some(search) = input::string(&input, "search") {
         let pattern = format!("%{search}%");
         query = query
-            .filter(MediaAsset::name.like(pattern.as_str()) | MediaAsset::original_filename.like(pattern.as_str()));
+            .filter(like(MediaAsset::name, &pattern)? | like(MediaAsset::original_filename, &pattern)?);
     }
     if input.contains_key("folder_id") {
         query = match input::string(&input, "folder_id").filter(|folder_id| !folder_id.is_empty()) {
@@ -117,7 +118,7 @@ pub async fn index(
     if let Some(mime) = input::string(&input, "mime_type") {
         query = query.has_where(
             MediaAsset::stored_upload,
-            StoredUpload::mime_type.like(format!("{mime}%").as_str()),
+            like(StoredUpload::mime_type, format!("{mime}%"))?,
         );
     }
     if let Some(tag) = input::string(&input, "tag") {

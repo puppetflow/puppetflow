@@ -117,26 +117,50 @@ impl<T, const ENVELOPE: bool> fmt::Debug for SafeEncrypted<T, ENVELOPE> {
 
 impl<T: SafePlain, const ENVELOPE: bool> Decode for SafeEncrypted<T, ENVELOPE> {
     fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
-        Self::read(String::decode(row, index)?)
+        let stored = match String::decode(row, index) {
+            Ok(stored) => stored,
+            Err(error) if ENVELOPE => serde_json::Value::decode(row, index)
+                .map(|stored| stored.to_string())
+                .map_err(|_| error)?,
+            Err(error) => return Err(error),
+        };
+
+        Self::read(stored)
     }
 }
 
 impl<T, const ENVELOPE: bool> Nullable for SafeEncrypted<T, ENVELOPE> {
     fn null() -> Value<'static> {
-        Value::Text(None)
+        if ENVELOPE { Value::Json(None) } else { Value::Text(None) }
     }
 }
 
 impl<T, const ENVELOPE: bool> From<SafeEncrypted<T, ENVELOPE>> for Value<'_> {
     fn from(value: SafeEncrypted<T, ENVELOPE>) -> Self {
+        if ENVELOPE {
+            return envelope_value(&value.payload);
+        }
+
         Self::Text(Some(Cow::Owned(value.payload)))
     }
 }
 
 impl<'a, T, const ENVELOPE: bool> From<&'a SafeEncrypted<T, ENVELOPE>> for Value<'a> {
     fn from(value: &'a SafeEncrypted<T, ENVELOPE>) -> Self {
+        if ENVELOPE {
+            return envelope_value(&value.payload);
+        }
+
         Self::Text(Some(Cow::Borrowed(&value.payload)))
     }
+}
+
+/// Bound as JSON so it fits both `json` columns and, through PostgreSQL's assignment cast, `text` ones.
+fn envelope_value(payload: &str) -> Value<'static> {
+    Value::json(
+        serde_json::from_str::<serde_json::Value>(payload)
+            .unwrap_or_else(|_| serde_json::Value::String(payload.to_owned())),
+    )
 }
 
 fn is_array_like(value: &serde_json::Value) -> bool {

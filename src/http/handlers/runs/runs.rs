@@ -136,13 +136,28 @@ pub struct ShowQuery {
     include_nodal_preview: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct ShowParams {
+    flow_run: String,
+}
+
 pub async fn show(
     CurrentContext { user, workspace, .. }: CurrentContext,
     flow: Flow,
-    run: FlowRun,
+    Params(params): Params<ShowParams>,
     Query(query): Query<ShowQuery>,
 ) -> laravel::Result<Json<Value>> {
     authorize_flow(&user, &flow, &workspace.id, FlowAbility::View).await?;
+    let run = match params.flow_run.parse::<i64>() {
+        Ok(id) => FlowRun::find(id).await?,
+        Err(_) => None,
+    }
+    .ok_or_else(|| {
+        laravel::abort_with(
+            404,
+            format!("No query results for model [App\\Models\\FlowRun] {}", params.flow_run),
+        )
+    })?;
     if let Some(after) = &query.console_logs_after {
         let after = crate::support::coerce::to_int(&Value::String(after.clone()))
             .unwrap_or(0)
@@ -166,6 +181,10 @@ pub async fn show(
     let has_recording = feature_flags::enabled("recording_enabled").await?
         && queries::recording_exists(&run, &RunPaths::new(&flow, run.id)).await?;
     array["has_recording"] = Value::Bool(has_recording);
+    if let Some(array) = array.as_object_mut() {
+        let index = array.keys().position(|key| key == "trigger").unwrap_or(array.len());
+        array.shift_insert(index, "flow".to_owned(), flow_serialization::flow_value(&flow));
+    }
 
     Ok(Json(array))
 }
@@ -340,8 +359,8 @@ pub async fn wait_status(
 
     Ok(Json(json!({
         "waiting": wait_id.is_some(),
-        "validation_message": if wait_id.is_some() { validation_message } else { None },
         "wait_id": wait_id,
+        "validation_message": if wait_id.is_some() { validation_message } else { None },
     })))
 }
 
@@ -465,8 +484,9 @@ pub async fn recording_player(
     authorize_run(&user, &flow, &run, &workspace.id, RunAbility::View).await?;
 
     let has_file = queries::recording_exists(&run, &RunPaths::new(&flow, run.id)).await?;
-    let mut run_array = serialization::client_array(&run, Projection::list(PLAYER_COLUMNS).visible(&["action_logs"]));
+    let mut run_array = serialization::client_array(&run, Projection::list(RUN_COLUMNS).visible(&["action_logs"]));
     run_array.insert("triggered_by_user".to_owned(), Value::Null);
+    run_array.insert("flow".to_owned(), flow_serialization::flow_value(&flow));
     let workspace_id = flow.workspace_id.as_str();
     let team_ids = access::visible_team_ids(&authorization, workspace_id).await?;
     let recording_url = has_file.then(|| laravel::url::to(&format!("/flows/{}/runs/{}/recording", flow.id, run.id)));
@@ -501,43 +521,6 @@ pub async fn recording_player_short(
         flow.id, run.id
     ))))
 }
-
-const PLAYER_COLUMNS: &[&str] = &[
-    "id",
-    "flow_id",
-    "flow_version_id",
-    "triggered_by",
-    "trigger_id",
-    "trigger_type",
-    "status",
-    "input",
-    "output",
-    "error_message",
-    "console_logs",
-    "action_logs",
-    "code_snapshot",
-    "duration_ms",
-    "screenshots_count",
-    "downloads_count",
-    "created_at",
-    "updated_at",
-    "has_recording",
-    "webhook_info",
-    "resolved_secrets",
-    "action_results",
-    "legend",
-    "meta",
-    "running_at",
-    "cancellation_requested_at",
-    "queue_index",
-    "recording_size_bytes",
-    "screenshots_size_bytes",
-    "downloads_size_bytes",
-    "flow_data_size_bytes",
-    "console_logs_size_bytes",
-    "storage_size_bytes",
-    "sniff_bodies_size_bytes",
-];
 
 async fn serve_recording(
     user: &User,

@@ -103,7 +103,7 @@ async fn dashboard_runs(runs: &[FlowRun]) -> laravel::Result<Vec<Value>> {
     let mut serialized = client_runs(runs, Projection::list(RUN_COLUMNS).visible(RUN_VISIBLE)).await?;
     for (run, value) in runs.iter().zip(serialized.iter_mut()) {
         if let Value::Object(attributes) = value {
-            attributes.remove("trigger");
+            attributes.shift_remove("trigger");
             attributes.insert("flow".to_owned(), flows.get(&run.flow_id).map_or(Value::Null, run_flow));
         }
     }
@@ -177,7 +177,7 @@ async fn recent_flows(flows: Condition, workspace_id: &str) -> laravel::Result<V
             "owner".to_owned(),
             owners
                 .get(&flow.owner_id)
-                .map_or(Value::Null, |owner| json!({ "id": owner.id, "name": owner.name })),
+                .map_or(Value::Null, |owner| json!({ "id": owner.id, "name": owner.name, "icon_url": null })),
         );
         attributes.insert(
             "team".to_owned(),
@@ -186,8 +186,9 @@ async fn recent_flows(flows: Condition, workspace_id: &str) -> laravel::Result<V
                 .filter(|team_id| teams.contains(team_id))
                 .map_or(Value::Null, |team_id| json!({ "id": team_id })),
         );
-        attributes.insert(
-            "triggers_count".to_owned(),
+        serialization::insert_flow_attribute(
+            &mut attributes,
+            "triggers_count",
             json!(
                 FlowTrigger::query()
                     .filter(FlowTrigger::flow_id.eq(&flow.id))
@@ -195,8 +196,9 @@ async fn recent_flows(flows: Condition, workspace_id: &str) -> laravel::Result<V
                     .await?
             ),
         );
-        attributes.insert(
-            "actions_count".to_owned(),
+        serialization::insert_flow_attribute(
+            &mut attributes,
+            "actions_count",
             json!(
                 FlowAction::query()
                     .filter(FlowAction::flow_id.eq(&flow.id))
@@ -205,8 +207,9 @@ async fn recent_flows(flows: Condition, workspace_id: &str) -> laravel::Result<V
             ),
         );
         if has_owners {
-            attributes.insert(
-                "owner_workspace_role".to_owned(),
+            serialization::insert_flow_attribute(
+                &mut attributes,
+                "owner_workspace_role",
                 json!(ownership::role_of(&roles, Some(flow.owner_id.as_str()))),
             );
         }

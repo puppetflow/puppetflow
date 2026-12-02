@@ -22,8 +22,7 @@ const OAUTH_ONLY: &str = "This credential does not use MCP OAuth2.";
 
 #[laravel::query]
 pub struct VariableReference {
-    #[validate(required)]
-    credential_variable_id: String,
+    credential_variable_id: Option<String>,
 }
 
 #[laravel::input]
@@ -170,8 +169,11 @@ pub async fn show_from_variable(
     Query(query): Query<VariableReference>,
 ) -> laravel::Result<Response> {
     feature_flags::abort_if_disabled("mcp_enabled").await?;
+    let Some(credential_variable_id) = query.credential_variable_id else {
+        invalid!(credential_variable_id => "The credential variable id field is required.");
+    };
     let variable = UserVariable::query()
-        .filter(UserVariable::id.eq(&query.credential_variable_id))
+        .filter(UserVariable::id.eq(&credential_variable_id))
         .filter(UserVariable::workspace_id.eq(&context.workspace.id))
         .filter(UserVariable::kind.eq(MCP_CREDENTIALS))
         .filter(UserVariable::stale.eq(false))
@@ -179,7 +181,7 @@ pub async fn show_from_variable(
         .await?
         .or_abort(404)?;
     context.user.authorize(UserVariablePolicy::update, &variable).await?;
-    let credential = credential_from_variable(&context, &query.credential_variable_id).await?;
+    let credential = credential_from_variable(&context, &credential_variable_id).await?;
     context.user.authorize(McpCredentialPolicy::update, &credential).await?;
 
     let mut public = public_credential(&credential);

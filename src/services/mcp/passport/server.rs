@@ -359,6 +359,9 @@ pub async fn validate_authorization_request(
     query: &AuthorizationQuery,
     authorization: Option<&str>,
 ) -> laravel::Result<Result<(AuthorizationRequest, Client), OAuthError>> {
+    if query.response_type.is_none() {
+        return Ok(Err(OAuthError::invalid_request("response_type", None)));
+    }
     let (Some("code"), Some(client_id)) = (query.response_type.as_deref(), query.client_id.as_deref()) else {
         return Ok(Err(OAuthError::unsupported_grant_type()));
     };

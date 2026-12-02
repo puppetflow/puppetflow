@@ -235,7 +235,15 @@ impl Recorder<'_> {
 async fn terminate(process: RunningProcess, tag: &str, reason: &str, kill_reason: &str) {
     let id = process.id().map(|id| id.to_string()).unwrap_or_default();
     tracing::info!("{tag} {reason}, sending SIGTERM to process {id}");
-    let _ = process.signal(Signal::Terminate);
+    // Only the runtime itself may receive SIGTERM: it stops ffmpeg and the browser on its own to
+    // finalize the recording, which a process group signal would cut short.
+    let terminated = !id.is_empty()
+        && laravel::process::run(["kill", "-TERM", id.as_str()])
+            .await
+            .is_ok_and(|result| result.successful());
+    if !terminated {
+        let _ = process.signal(Signal::Terminate);
+    }
     wait_while_running(&process, Duration::from_secs(20), 500.milliseconds()).await;
     if process.running() {
         tracing::info!("{tag} {kill_reason}, sending SIGKILL to process {id}");

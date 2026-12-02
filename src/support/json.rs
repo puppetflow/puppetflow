@@ -1,5 +1,6 @@
 use laravel::time::Timestamp;
 use serde::Serializer;
+use serde_json::{Map, Value};
 
 const FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 
@@ -17,4 +18,10 @@ pub fn php_datetime_option<S: Serializer>(value: &Option<Timestamp>, serializer:
 
 pub fn format(value: &Timestamp) -> String {
     value.strftime(FORMAT).to_string()
+}
+
+/// Inserts `key` right after `after`, where the column sits in the table, or last without `after`.
+pub fn insert_after(map: &mut Map<String, Value>, after: &str, key: &str, value: Value) {
+    let index = map.keys().position(|existing| existing == after).map_or(map.len(), |index| index + 1);
+    map.shift_insert(index, key.to_owned(), value);
 }

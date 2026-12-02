@@ -3,10 +3,10 @@ use laravel::prelude::*;
 use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
 use serde_json::json;
 
-use super::placement_rules;
 use crate::config::puppetflow::Puppetflow;
 use crate::http::CurrentContext;
 use crate::models::StorageUploadReservation;
+use crate::rules::{AllowedScope, ExistsInWorkspace};
 use crate::services::media::direct_upload::{self, DirectUploadFile};
 use crate::services::media::placement::{self, LocationInput};
 use crate::services::media::{projector, transport};
@@ -15,8 +15,11 @@ use crate::services::media::{projector, transport};
 pub struct InitiateMediaUpload {
     #[validate(required, min_items(1))]
     pub files: Vec<InitiateMediaUploadFile>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
+    #[validate(ExistsInWorkspace::id("workspace_teams"))]
     pub team_id: Option<String>,
+    #[validate(ExistsInWorkspace::id("media_folders"))]
     pub folder_id: Option<String>,
     pub owner_id: Option<String>,
 }
@@ -40,11 +43,9 @@ impl ValidatesRequest for InitiateMediaUpload {
         request.authenticated().await
     }
 
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
         let max_files = laravel::config().section::<Puppetflow>().media.max_upload_files;
-        let rules = rules.field("files", [Rule::max_items(max_files as usize)]);
-
-        placement_rules(request, rules, "folder_id").await
+        Ok(rules.field("files", [Rule::max_items(max_files as usize)]))
     }
 }
 

@@ -3,34 +3,36 @@ use laravel::db;
 use laravel::http::StatusCode;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::{Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{Sometimes, ValidatesRequest};
 
-use super::{current_workspace_id, given, placement_rules, redirect_back};
+use super::{current_workspace_id, given, redirect_back};
 use crate::http::CurrentContext;
 use crate::models::{MediaFolder, User};
 use crate::proprietary::policies::MediaFolderPolicy;
+use crate::rules::{AllowedScope, ExistsInWorkspace, PhpBoolean, php_bool};
 use crate::services::media::placement::{self, FolderChanges, LocationInput};
 use crate::services::media::storage;
 use crate::support::ids;
+use serde_json::Value;
 
 #[laravel::input]
 pub struct StoreMediaFolder {
     #[validate(required, max_length(255))]
     pub name: String,
+    #[validate(ExistsInWorkspace::id("media_folders"))]
     pub parent_id: Option<String>,
+    #[validate(ExistsInWorkspace::id("workspace_teams"))]
     pub team_id: Option<String>,
+    #[validate(AllowedScope::owner())]
     pub visibility: Sometimes<String>,
-    pub is_shared: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    pub is_shared: Sometimes<Value>,
     pub owner_id: Option<String>,
 }
 
 impl ValidatesRequest for StoreMediaFolder {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
-    }
-
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        placement_rules(request, rules, "parent_id").await
     }
 }
 
@@ -82,7 +84,7 @@ pub async fn store(
             folder_id: input.parent_id,
             team_id: input.team_id,
             visibility: input.visibility.present().cloned(),
-            is_shared: input.is_shared.present().copied().unwrap_or(false),
+            is_shared: input.is_shared.present().is_some_and(php_bool),
             owner_id: input.owner_id,
         },
     )

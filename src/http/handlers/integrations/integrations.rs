@@ -312,7 +312,8 @@ pub(crate) fn oauth_authorize_url(provider: &str, integration_id: &str) -> Strin
 /// The integration as the integrations page lists it, with its owner and team.
 fn integration_json(integration: &Integration, roles: &HashMap<String, String>) -> Map<String, Value> {
     let mut map = integration.to_array();
-    summary::with_owner_role(&mut map, roles, Some(&integration.user_id));
+    let role = ownership::role_of(roles, Some(&integration.user_id));
+    crate::support::json::insert_after(&mut map, "stale", "owner_workspace_role", Value::String(role));
     map.insert("user".to_owned(), summary::user(integration.user.try_loaded()));
     map.insert(
         "team".to_owned(),

@@ -31,10 +31,11 @@ const DATES: [&str; 2] = ["created_at", "updated_at"];
 pub struct WatcherRule {
     #[validate(required, min_value(0))]
     rule_group: i64,
-    #[validate(required)]
-    field: MailboxWatcherRuleField,
-    #[validate(required)]
-    operator: MailboxWatcherRuleOperator,
+    // Strings checked by `one_of` rather than enums, so their errors keep the order of the fields.
+    #[validate(required, one_of("body", "subject", "to", "from", "has_attachments", "size"))]
+    field: String,
+    #[validate(required, one_of("contains", "not_contains", "equals", "greater_than", "less_than", "regex"))]
+    operator: String,
     #[validate(required)]
     value: String,
 }
@@ -187,7 +188,7 @@ pub async fn store(
         create_rules(&watcher.id, rules).await?;
     }
 
-    let serialized = serialize_watcher(&watcher, &flow.workspace_id).await?;
+    let serialized = created_attributes(serialize_watcher(&watcher, &flow.workspace_id).await?);
 
     Ok((StatusCode::CREATED, Json(serialized)).into_response())
 }
@@ -549,11 +550,13 @@ async fn usable_mailbox(mailbox_id: &str, workspace_id: &str) -> laravel::Result
 
 async fn create_rules(watcher_id: &str, rules: &[WatcherRule]) -> laravel::Result<()> {
     for rule in rules {
+        let field: MailboxWatcherRuleField = rule.field.parse()?;
+        let operator: MailboxWatcherRuleOperator = rule.operator.parse()?;
         create!(MailboxWatcherRule {
             mailbox_watcher_id: watcher_id,
             rule_group: i32::try_from(rule.rule_group).unwrap_or(i32::MAX),
-            field: rule.field,
-            operator: rule.operator,
+            field: field,
+            operator: operator,
             value: &rule.value,
         })
         .await?;
@@ -585,6 +588,41 @@ async fn team_names(mut team_ids: Vec<String>) -> laravel::Result<HashMap<String
         .into_iter()
         .map(|team| (team.id, team.name))
         .collect())
+}
+
+/// A freshly created watcher as Eloquent returns it: the attributes in the order they were filled,
+/// then the keys set on insert, without the columns left to their database default.
+fn created_attributes(serialized: Value) -> Value {
+    const FILLED: [&str; 15] = [
+        "user_id",
+        "name",
+        "group",
+        "mailbox_id",
+        "extract_enabled",
+        "extract_mode",
+        "extract_expression",
+        "is_active",
+        "timeout",
+        "scope",
+        "team_id",
+        "flow_id",
+        "id",
+        "updated_at",
+        "created_at",
+    ];
+    let Value::Object(mut attributes) = serialized else {
+        return serialized;
+    };
+    let mut ordered = Map::new();
+    for key in FILLED {
+        if let Some(value) = attributes.shift_remove(key) {
+            ordered.insert(key.to_owned(), value);
+        }
+    }
+    attributes.shift_remove("stale");
+    ordered.extend(attributes);
+
+    Value::Object(ordered)
 }
 
 async fn serialize_watcher(watcher: &MailboxWatcher, workspace_id: &str) -> laravel::Result<Value> {
@@ -683,7 +721,7 @@ async fn serialize_watchers(watchers: &[MailboxWatcher], workspace_id: &str) -> 
                 watcher
                     .user_id
                     .as_ref()
-                    .and_then(|id| users.get(id).map(|name| id_name(id, name)))
+                    .and_then(|id| users.get(id).map(|name| json!({ "id": id, "name": name, "icon_url": null })))
                     .unwrap_or(Value::Null),
             );
             attributes.insert(

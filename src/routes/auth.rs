@@ -1,34 +1,34 @@
-use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{email_auth, login, register, social, two_factor};
+use crate::http::middleware::throttle;
 
 /// Guests only, except in safe mode.
 pub fn guest(route: &mut Router) {
     route.get("/login", login::show);
-    route.post("/login", login::store).middleware(Throttle::per_minute(10));
+    route.post("/login", login::store).middleware(throttle(10));
     route.get("/auth/{provider}/redirect", social::redirect);
     route.get("/auth/{provider}/callback", social::callback);
     route.get("/register", register::show);
     route
         .post("/register", register::store)
-        .middleware(Throttle::per_minute(5));
+        .middleware(throttle(5));
     route
         .post("/auth/email/challenge", email_auth::request_code)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
     route
         .post("/auth/email/verify", email_auth::verify)
-        .middleware(Throttle::per_minute(20));
+        .middleware(throttle(20));
     route.get("/two-factor/challenge", two_factor::challenge);
     route
         .post("/two-factor/challenge", two_factor::verify)
-        .middleware(Throttle::per_minute(10));
+        .middleware(throttle(10));
 }
 
 pub fn public(route: &mut Router) {
     route
         .get("/auth/email/magic/{challenge}/{token}", email_auth::magic)
-        .middleware(Throttle::per_minute(20));
+        .middleware(throttle(20));
 }
 
 pub fn authenticated(route: &mut Router) {

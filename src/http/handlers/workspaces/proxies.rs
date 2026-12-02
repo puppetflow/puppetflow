@@ -10,7 +10,7 @@ use crate::http::handlers::workspaces::shared::serialize_proxy;
 use crate::models::{User, Workspace, WorkspaceProxy};
 use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::WorkspacePolicy;
-use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, PhpBoolean, php_bool};
 use crate::services::auth::session;
 use crate::services::explorer::ownership;
 use crate::services::workspace::proxies::{self, ConnectionTest, ProxyEndpoint};
@@ -28,8 +28,8 @@ pub struct ProxyProbe {
     host: String,
     #[validate(required, between(1, 65535))]
     port: i64,
-    #[validate(required)]
-    authenticated: bool,
+    #[validate(required, PhpBoolean)]
+    authenticated: Value,
     #[validate(max_length(1000))]
     username: Option<String>,
     #[validate(max_length(4000))]
@@ -56,9 +56,9 @@ pub struct ProxyForm {
         regex(r"\A[A-Za-z]{2}\n?\z")
     )]
     country_code: Option<String>,
-    #[validate(required)]
-    authenticated: bool,
-    #[validate(required)]
+    #[validate(required, PhpBoolean)]
+    authenticated: Value,
+    #[validate(required, AllowedScope::owner())]
     visibility: String,
     #[validate(exists(User::id))]
     user_id: Option<String>,
@@ -86,10 +86,7 @@ impl ValidatesRequest for ProxyForm {
             unique = unique.ignore(id);
         }
 
-        Ok(rules.field("label", [unique]).field(
-            "visibility",
-            [Rule::one_of(feature_flags::allowed_scopes("owner").await?)],
-        ))
+        Ok(rules.field("label", [unique]))
     }
 }
 
@@ -183,7 +180,11 @@ pub async fn store(context: CurrentContext, request: Request) -> laravel::Result
     })
     .await?;
 
-    Ok((StatusCode::CREATED, Json(serialize_proxy(&proxy).await?)).into_response())
+    let mut proxy = serialize_proxy(&proxy).await?;
+    // PHP serializes the new model before reading back the column's database default.
+    proxy["is_readonly"] = Value::Null;
+
+    Ok((StatusCode::CREATED, Json(proxy)).into_response())
 }
 
 pub async fn update(
@@ -196,8 +197,8 @@ pub async fn update(
     abort_unless_current_workspace(&workspace_proxy, &workspace)?;
     let form = validated(&request, Some(&workspace_proxy)).await?;
     let attributes = Attributes::from(&form)?;
-    let keep_username = form.authenticated && is_blank(form.username.as_deref());
-    let keep_password = form.authenticated && is_blank(form.password.as_deref());
+    let keep_username = php_bool(&form.authenticated) && is_blank(form.username.as_deref());
+    let keep_password = php_bool(&form.authenticated) && is_blank(form.password.as_deref());
     let group = trimmed(form.group.as_deref());
 
     let updated = db::transaction(async |_| {
@@ -340,12 +341,12 @@ impl Attributes {
             host: form.host.trim_matches(['[', ']']).to_owned(),
             port: i16::try_from(form.port).map_err(|error| laravel::Error::msg(error.to_string()))?,
             country_code: form.country_code.as_deref().map(str::to_ascii_uppercase),
-            username: if form.authenticated {
+            username: if php_bool(&form.authenticated) {
                 form.username.clone()
             } else {
                 None
             },
-            password: form.authenticated.then(|| form.password.clone().unwrap_or_default()),
+            password: php_bool(&form.authenticated).then(|| form.password.clone().unwrap_or_default()),
         })
     }
 }
@@ -353,7 +354,7 @@ impl Attributes {
 async fn validated(request: &Request, proxy: Option<&WorkspaceProxy>) -> laravel::Result<ProxyForm> {
     let form: ProxyForm = request.validate().await?;
     let has_stored_username = proxy.is_some_and(|proxy| proxy.username.is_some());
-    if form.authenticated && !has_stored_username && is_blank(form.username.as_deref()) {
+    if php_bool(&form.authenticated) && !has_stored_username && is_blank(form.username.as_deref()) {
         return Err(InvalidInput::new()
             .with("username", "A username is required for proxy authentication.")
             .into());
@@ -393,7 +394,7 @@ async fn detect_proxy_country(request: &Request, proxy: Option<&WorkspaceProxy>)
 /// The proxy to probe, falling back to the saved credentials the form left blank.
 async fn endpoint(request: &Request, proxy: Option<&WorkspaceProxy>) -> laravel::Result<ProxyEndpoint> {
     let probe: ProxyProbe = request.validate().await?;
-    let credentials = if probe.authenticated {
+    let credentials = if php_bool(&probe.authenticated) {
         let username =
             non_blank(probe.username.as_deref()).or_else(|| stored(proxy.and_then(|proxy| proxy.username.as_ref())));
         let password =

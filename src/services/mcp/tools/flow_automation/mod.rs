@@ -582,7 +582,7 @@ async fn validate_trigger(
 
     let mut data = validated(arguments, &TRIGGER_FIELDS);
     if !creating {
-        data.remove("type");
+        data.shift_remove("type");
     }
     let kind = existing_type.map_or_else(|| string_field(&data, "type").unwrap_or_default(), str::to_owned);
     if kind == "cron" && (creating || data.contains_key("config")) {
@@ -831,7 +831,7 @@ async fn apply_scope(
         data.insert("scope".to_owned(), json!(scope));
         data.insert("team_id".to_owned(), json!(team_id));
     } else {
-        data.remove("team_id");
+        data.shift_remove("team_id");
     }
 
     Ok(())

@@ -39,5 +39,5 @@ pub fn instance_mcp(route: &mut Router) {
         .prefix("/mcp")
         .middleware(ensure_valid_license)
         .middleware(authenticate_mcp_oauth)
-        .group(mcp::server);
+        .group(mcp::instance_server);
 }

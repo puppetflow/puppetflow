@@ -1,13 +1,14 @@
 use laravel::db;
 use laravel::prelude::*;
-use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesRequest};
+use laravel::validation::{Sometimes, ValidatesRequest};
 use serde_json::Value;
 
-use crate::http::handlers::flows::shared::{ensure_in_workspace, scope_rule};
+use crate::http::handlers::flows::shared::ensure_in_workspace;
 use crate::http::{CurrentContext, back_with_success};
 use crate::models::{Flow, FlowAction, User};
 use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::{FlowActionPolicy, FlowPolicy};
+use crate::rules::{AllowedScope, DistinctItem, ExistsUnderRoute, PhpArray, PhpBoolean, PhpString, php_bool};
 use crate::services::explorer::ownership;
 use crate::support::ids;
 
@@ -20,11 +21,13 @@ pub struct StoreAction {
     label: String,
     #[validate(max_length(100))]
     group: Option<String>,
+    #[validate(PhpArray)]
     config: Option<Value>,
     fire_on_error: Sometimes<bool>,
     export_artifacts_screenshots: Sometimes<Option<bool>>,
     export_artifacts_downloads: Sometimes<Option<bool>>,
     export_artifacts_recording: Sometimes<Option<bool>>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Option<String>,
 }
@@ -33,24 +36,23 @@ impl ValidatesRequest for StoreAction {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules, "scope").await
-    }
 }
 
 #[laravel::input]
 pub struct UpdateAction {
-    #[validate(max_length(255))]
+    #[validate(PhpString, max_length(255))]
     label: Sometimes<String>,
     #[validate(max_length(100))]
     group: Sometimes<Option<String>>,
+    #[validate(PhpArray)]
     config: Sometimes<Option<Value>>,
-    is_active: Sometimes<bool>,
+    #[validate(PhpBoolean)]
+    is_active: Sometimes<Value>,
     fire_on_error: Sometimes<bool>,
     export_artifacts_screenshots: Sometimes<Option<bool>>,
     export_artifacts_downloads: Sometimes<Option<bool>>,
     export_artifacts_recording: Sometimes<Option<bool>>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
@@ -61,30 +63,17 @@ impl ValidatesRequest for UpdateAction {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules, "scope").await
-    }
 }
 
 #[laravel::input]
 pub struct DestroyActions {
-    #[validate(required, min_items(1), distinct)]
+    #[validate(required, min_items(1), each(DistinctItem, ExistsUnderRoute::flow("flow_actions")))]
     ids: Vec<String>,
 }
 
 impl ValidatesRequest for DestroyActions {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
-    }
-
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let flow: Flow = request.model("flow").await?;
-
-        Ok(rules.each_value(
-            "ids",
-            [Rule::exists(FlowAction::id).filter(FlowAction::flow_id.eq(flow.id))],
-        ))
     }
 }
 
@@ -185,7 +174,7 @@ pub async fn update(
         update = update.config(config.clone().filter(|config| !config.is_null()));
     }
     if let Some(is_active) = input.is_active.present() {
-        update = update.is_active(*is_active);
+        update = update.is_active(php_bool(is_active));
     }
     if let Some(fire_on_error) = input.fire_on_error.present() {
         update = update.fire_on_error(*fire_on_error);

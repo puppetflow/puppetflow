@@ -13,7 +13,7 @@ use crate::proprietary::authorization::visibility::{SharedColumns, shared_use, s
 use crate::proprietary::policies::{FlowPolicy, SnippetPolicy};
 use crate::proprietary::services::feature_flags;
 use crate::services::explorer::ownership;
-use crate::services::flow::serialization::icon_url;
+use crate::services::flow::serialization::icon_url_versioned;
 use crate::services::snippet::{self, has_unpublished_changes, is_library_locked};
 
 pub async fn index(
@@ -61,6 +61,11 @@ pub async fn index(
         .iter()
         .map(|snippet| {
             let mut json = snippet_json(snippet, &roles, has_unpublished_changes(snippet, published(snippet)));
+            for key in ["owner_workspace_role", "has_unpublished_changes"] {
+                if let Some(value) = json.shift_remove(key) {
+                    json.insert(key.to_owned(), value);
+                }
+            }
             json.insert(
                 "user_id".to_owned(),
                 json!(
@@ -218,7 +223,7 @@ pub async fn usages(
                 "icon_type": flow.icon_type,
                 "icon_value": flow.icon_value,
                 "icon_color": flow.icon_color,
-                "icon_url": icon_url(flow),
+                "icon_url": icon_url_versioned(flow, 0),
             }));
         }
     }

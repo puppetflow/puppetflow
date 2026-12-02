@@ -40,6 +40,47 @@ pub fn column_json(column: &DataTableColumn) -> Value {
     })
 }
 
+/// The attribute order of a table PHP just inserted: its fill order, then the generated keys.
+pub const CREATED_TABLE_KEYS: &[&str] = &[
+    "workspace_id",
+    "user_id",
+    "team_id",
+    "name",
+    "description",
+    "group",
+    "visibility",
+    "id",
+    "updated_at",
+    "created_at",
+];
+
+/// The attribute order of a column PHP just inserted.
+pub const CREATED_COLUMN_KEYS: &[&str] = &[
+    "name",
+    "type",
+    "position",
+    "data_table_id",
+    "id",
+    "updated_at",
+    "created_at",
+];
+
+/// Moves `keys` to the front of the object, in that order.
+pub fn with_leading_keys(value: Value, keys: &[&str]) -> Value {
+    let Value::Object(mut object) = value else {
+        return value;
+    };
+    let mut ordered = serde_json::Map::with_capacity(object.len());
+    for key in keys {
+        if let Some(item) = object.shift_remove(*key) {
+            ordered.insert((*key).to_owned(), item);
+        }
+    }
+    ordered.extend(object);
+
+    Value::Object(ordered)
+}
+
 /// The columns of a data table, in display order.
 pub async fn columns_of(table: &DataTable) -> laravel::Result<Vec<DataTableColumn>> {
     DataTableColumn::query()
