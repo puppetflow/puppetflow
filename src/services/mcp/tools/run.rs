@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use laravel::db::{self, col};
-use laravel::http::StatusCode;
 use laravel::str::Uuid;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::{McpToolCall, McpToolOutput, McpTools, arguments, invalid, resolver};
+use crate::http::errors::RunUnauthorized;
 use crate::models::{Flow, FlowRun, Workspace};
 use crate::policies::Ability;
 use crate::proprietary::models::WorkspaceTeam;
@@ -223,7 +223,7 @@ async fn execute(call: McpToolCall) -> laravel::Result<McpToolOutput> {
     };
     let run = match runner::dispatch(&mut flow, &context.user, options).await {
         Ok(run) => run,
-        Err(error) if error.status() == StatusCode::FORBIDDEN => {
+        Err(error) if error.is::<RunUnauthorized>() => {
             return Err(invalid("flow_id", &error.to_string()));
         }
         Err(error) => return Err(error),

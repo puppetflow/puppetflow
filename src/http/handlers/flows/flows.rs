@@ -872,12 +872,28 @@ pub async fn destroy(
     user.authorize(FlowPolicy::delete, &flow).await?;
     let input: DestroyFlow = request.validate().await?;
 
-    if persistence::has_active_runs(std::slice::from_ref(&flow.id)).await? {
+    let deleted = db::transaction_with_attempts(3, async |_| {
+        let Some(locked) = Flow::query()
+            .filter(Flow::id.eq(&flow.id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(false);
+        };
+        if persistence::has_active_runs(std::slice::from_ref(&locked.id)).await? {
+            return Ok(false);
+        }
+        persistence::delete(locked).await?;
+
+        Ok(true)
+    })
+    .await?;
+    if !deleted {
         return Ok(back_with_error(
             "Cannot delete a flow with an active or cancellation-requested run.",
         ));
     }
-    persistence::delete(flow).await?;
 
     let url = input
         .redirect_url

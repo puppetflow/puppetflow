@@ -92,7 +92,7 @@ impl DeleteStoredFiles {
     }
 }
 
-#[job(tries = 5, backoff = [10.seconds(), 30.seconds(), 120.seconds(), 300.seconds()])]
+#[job(tries = 5, backoff = [10.seconds(), 30.seconds(), 120.seconds(), 300.seconds()], timeout = 630.seconds())]
 impl DeleteStoredFiles {
     pub async fn handle(self) -> laravel::Result<()> {
         let deletions = StorageDeletion::query()

@@ -10,9 +10,10 @@ use serde_json::{Map, Value, json};
 
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::http::FlashMessage;
+use crate::http::handlers::workspaces::workspace::StoreWorkspace;
 use crate::models::{Flow, User, Workspace};
 use crate::proprietary::services::feature_flags;
-use crate::services::workspace::{authorizer, cascade, provisioner};
+use crate::services::workspace::{cascade, provisioner};
 use crate::support::json::format as php_date;
 
 use super::users::icon_url;
@@ -22,15 +23,6 @@ pub struct WorkspaceFilters {
     edit: Option<String>,
     #[serde(rename = "edit-workspace-owner")]
     edit_workspace_owner: Option<String>,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct StoreWorkspace {
-    #[validate(required, max_length(255))]
-    name: String,
-    #[validate(date)]
-    expires_at: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -88,7 +80,6 @@ pub async fn index(Query(filters): Query<WorkspaceFilters>) -> laravel::Result<P
 }
 
 pub async fn store(Authenticated(owner): Authenticated<User>, request: Request) -> laravel::Result<Redirect> {
-    authorizer::create(Some(&owner)).await?;
     let form: StoreWorkspace = request.validate().await?;
     feature_flags::abort_if_workspace_limit_reached().await?;
 

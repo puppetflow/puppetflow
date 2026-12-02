@@ -1,10 +1,15 @@
 pub mod assoc;
 pub mod browser_language;
 pub mod coerce;
+pub mod cron;
 pub mod crypt;
 pub mod data_table_physical_table_name;
+pub mod datetime;
 pub mod identity_email;
 pub mod ids;
 pub mod json;
+pub mod mime;
+pub mod php_input;
 pub mod pinokio;
 pub mod storage_path;
+pub mod str;

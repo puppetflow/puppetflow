@@ -11,7 +11,7 @@ use crate::proprietary::services::feature_flags;
 use crate::services::auth::identity;
 use crate::services::workspace::authorizer::{self, WorkspaceAbility};
 use crate::services::workspace::{rows, store};
-use crate::support::ids;
+use crate::support::{ids, str};
 
 /// Creates a workspace owned by `owner`. `actor` must be allowed to create workspaces, and
 /// `enforce_limit` applies the licensed workspace limit.
@@ -159,7 +159,7 @@ async fn insert(owner: &User, data: &WorkspaceMutationData) -> laravel::Result<W
         Some(slug) => slug.to_owned(),
         None => {
             let name = attributes.get("name").and_then(Value::as_str).unwrap_or("workspace");
-            let base = name.ascii().slug();
+            let base = str::slug(name);
             let base = if base.is_empty() { "workspace".to_owned() } else { base };
             let base: String = base.chars().take(220).collect();
 

@@ -10,7 +10,7 @@ use crate::models::{EmailAuthChallenge, Setting, User, Workspace, WorkspaceInvit
 use crate::services::auth::identity::{self, NewUser};
 use crate::services::auth::registration_submission::{self, ORIGIN_EMAIL, Submission};
 use crate::services::auth::{challenges, session};
-use crate::support::{identity_email, json};
+use crate::support::{identity_email, json, str};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -312,7 +312,7 @@ async fn resolve_workspace(
     }
 
     let name = format!("{}'s Workspace", user.name);
-    let slug = format!("{}-{}", name.ascii().slug(), user.id);
+    let slug = format!("{}-{}", str::slug(&name), user.id);
 
     identity::ensure_owned_workspace(user, &name, Some(&slug), Some(user), true)
         .await

@@ -17,9 +17,7 @@ use crate::proprietary::services::runs::metadata_filter::{self, MetadataFilter};
 use crate::services::flow::serialization as flow_serialization;
 use crate::services::runs::search;
 use crate::services::runs::serialization::{self, LIST_COLUMNS, Projection};
-use crate::support::coerce;
-
-use super::query;
+use crate::support::{coerce, php_input};
 
 const STATUSES: [&str; 5] = ["pending", "running", "success", "error", "cancelled"];
 const ACTIVE_STATUSES: [&str; 2] = ["pending", "running"];
@@ -61,7 +59,7 @@ struct Stats {
 }
 
 pub async fn index(context: CurrentContext, request: Request) -> laravel::Result<Page> {
-    let input = query::input(request.uri().query());
+    let input = php_input::query(request.uri().query());
     let visible = visibility::flow_runs(&context.authorization).await?;
 
     let run_users: Vec<Value> = User::query()

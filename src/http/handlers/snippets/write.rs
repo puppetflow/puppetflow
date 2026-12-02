@@ -270,7 +270,7 @@ pub async fn update(
 
     let concurrency = Concurrency {
         client_updated_at: input.client_updated_at.present().cloned().flatten(),
-        force_current_version: input.force_current_version.present().copied().unwrap_or(false),
+        force_current_version: input.force_current_version.present().copied().map(Value::Bool),
     };
     let user_id_present = matches!(input.user_id, Sometimes::Present(Some(_)));
     let snippet_id = snippet.id.clone();

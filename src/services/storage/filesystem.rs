@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 
 pub use crate::config::filesystems::WORKSPACE_DISK;
 use crate::config::filesystems::{AppStorage, LOCAL_DISK};
+use crate::support::mime;
 
 /// A configured disk whose keys may live under a prefix, as the bucket disks' `root` option does.
 #[derive(Clone, Debug)]
@@ -71,7 +72,10 @@ impl StorageDisk {
     }
 
     pub async fn mime_type(&self, path: &str) -> laravel::Result<Option<String>> {
-        self.disk.mime_type(&self.key(path)).await
+        match self.path(path) {
+            Some(location) if location.is_file() => Ok(mime::detect_file(location).await),
+            _ => self.disk.mime_type(&self.key(path)).await,
+        }
     }
 
     pub async fn get(&self, path: &str) -> laravel::Result<Bytes> {

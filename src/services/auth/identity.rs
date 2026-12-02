@@ -9,7 +9,7 @@ use crate::proprietary::authorization::is_instance_admin;
 use crate::proprietary::models::WorkspaceTeam;
 use crate::proprietary::policies::WorkspacePolicy;
 use crate::proprietary::services::feature_flags;
-use crate::support::{identity_email, ids};
+use crate::support::{identity_email, ids, str};
 
 const ROLES: [&str; 3] = ["admin", "manager", "member"];
 
@@ -200,7 +200,7 @@ async fn insert_workspace(owner: &User, name: &str, slug: Option<&str>) -> larav
     let slug = match slug.filter(|slug| !slug.is_empty()) {
         Some(slug) => slug.to_owned(),
         None => {
-            let base = name.ascii().slug();
+            let base = str::slug(name);
             let base = if base.is_empty() { "workspace".to_owned() } else { base };
             let base: String = base.chars().take(220).collect();
 

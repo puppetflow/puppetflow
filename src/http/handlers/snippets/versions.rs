@@ -67,7 +67,7 @@ pub async fn restore(
     let Concurrency { client_updated_at, .. } = request.validate().await?;
     let concurrency = Concurrency {
         client_updated_at,
-        force_current_version: false,
+        force_current_version: None,
     };
 
     let snippet = db::transaction_with_attempts(3, async |_| {

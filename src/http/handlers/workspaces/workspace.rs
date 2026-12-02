@@ -28,7 +28,7 @@ use crate::proprietary::http::handlers::workspaces::private_libraries;
 use crate::proprietary::models::{PrivateLibrary, WorkspaceTeam};
 use crate::proprietary::policies::{WorkspacePolicy, WorkspaceTeamPolicy};
 use crate::proprietary::services::feature_flags;
-use crate::rules::ValidNodalGraph;
+use crate::rules::{Boolean, ValidNodalGraph};
 use crate::services::auth::{identity, session};
 use crate::services::mcp::tool_service;
 use crate::services::storage::uploads;
@@ -69,9 +69,9 @@ static RESOURCE_IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
 #[laravel::input]
 pub struct StoreWorkspace {
     #[validate(required, max_length(255))]
-    name: String,
+    pub name: String,
     #[validate(date)]
-    expires_at: Sometimes<Option<String>>,
+    pub expires_at: Sometimes<Option<String>>,
 }
 
 impl ValidatesRequest for StoreWorkspace {
@@ -239,7 +239,8 @@ pub struct AddMember {
     email: String,
     #[validate(required)]
     role: String,
-    can_create_workspace: Sometimes<bool>,
+    #[validate(Boolean)]
+    can_create_workspace: Sometimes<Option<bool>>,
 }
 
 impl ValidatesRequest for AddMember {
@@ -256,7 +257,8 @@ impl ValidatesRequest for AddMember {
 pub struct UpdateMember {
     #[validate(required)]
     role: String,
-    can_create_workspace: Sometimes<bool>,
+    #[validate(Boolean)]
+    can_create_workspace: Sometimes<Option<bool>>,
 }
 
 impl ValidatesRequest for UpdateMember {
@@ -824,7 +826,7 @@ pub async fn add_member(context: CurrentContext, request: Request) -> laravel::R
         &email,
         &form.role,
         &user,
-        form.can_create_workspace.present().copied(),
+        form.can_create_workspace.present().copied().flatten(),
         Some(&user),
         None,
     )
@@ -970,7 +972,7 @@ pub async fn update_member(
         &user,
         &form.role,
         Some(&actor),
-        can_create_workspace.then(|| form.can_create_workspace.present().copied().unwrap_or(false)),
+        can_create_workspace.then(|| form.can_create_workspace.present().copied().flatten().unwrap_or(false)),
     )
     .await?;
 

@@ -18,7 +18,7 @@ use crate::proprietary::services::feature_flags;
 use crate::services::media::placement::{self, AssetChanges, FolderChanges, LocationInput};
 use crate::services::media::{preview, projector, storage, thumbnail};
 use crate::services::storage::{filesystem, uploads};
-use crate::support::coerce;
+use crate::support::{coerce, mime};
 
 const DEFAULT_MIME_TYPE: &str = "application/octet-stream";
 
@@ -454,7 +454,7 @@ async fn upload_asset(call: McpToolCall) -> laravel::Result<McpToolOutput> {
     )
     .await?;
     let client_name = filename.rsplit(['/', '\\']).next().unwrap_or_default();
-    let mime_type = infer::get(&contents).map(|kind| kind.mime_type());
+    let mime_type = Some(mime::detect(&contents));
     let path = storage::allocate_path(workspace_id, client_name);
     let path = uploads::put(
         contents,

@@ -1,11 +1,9 @@
-use laravel::db;
 use laravel::model::{create, update};
-use serde_json::Value;
 
-use crate::dto::library::{LibraryFlowItem, LibrarySnippetItem};
-use crate::models::{Flow, FlowVersion, Snippet};
+use crate::dto::library::LibrarySnippetItem;
+use crate::models::Snippet;
 use crate::services::library::snippet_references::{self, Rewrites};
-use crate::services::library::snippet_versions;
+use crate::services::snippet::versions;
 use crate::support::{coerce, ids};
 
 /// Where an installed snippet lands, and who owns it.
@@ -21,20 +19,6 @@ pub struct SnippetFields {
     pub label: String,
     pub description: Option<String>,
     pub group: Option<String>,
-}
-
-pub struct FlowFields<'a> {
-    pub name: String,
-    pub description: Option<String>,
-    pub code: String,
-    pub nodal_graph: Option<Value>,
-    pub default_inputs: Option<Value>,
-    pub workspace_id: &'a str,
-    pub owner_id: &'a str,
-    pub visibility: &'a str,
-    pub team_id: Option<&'a str>,
-    pub folder_id: Option<&'a str>,
-    pub workspace_folder_id: Option<&'a str>,
 }
 
 pub fn ensure_nodal_snippet_compiled(item: &LibrarySnippetItem) -> laravel::Result<()> {
@@ -63,7 +47,7 @@ pub async fn create_snippet(
         None
     };
 
-    Ok(create!(Snippet {
+    create!(Snippet {
         id: ids::generate(Snippet::ID_PREFIX),
         workspace_id: destination.workspace_id.to_owned(),
         user_id: Some(destination.owner_id.to_owned()),
@@ -87,7 +71,7 @@ pub async fn create_snippet(
         library_imported_at: Some(now),
         content_updated_at: Some(now),
     })
-    .await?)
+    .await
 }
 
 /// Points an installed snippet's `$$convention` calls at the installed snippets, then publishes it.
@@ -114,66 +98,7 @@ pub async fn rewrite_and_publish(
         content_updated_at,
     })
     .await?;
-    snippet_versions::publish(snippet, Some(publisher_id)).await?;
+    versions::publish(snippet, Some(publisher_id)).await?;
 
     Ok(())
-}
-
-/// Inserts a library flow as published, with its first version.
-pub async fn create_flow(
-    item: &LibraryFlowItem,
-    fields: FlowFields<'_>,
-    external_id: Option<i64>,
-) -> laravel::Result<Flow> {
-    let now = laravel::now().timestamp();
-    let mut flow = create!(Flow {
-        id: ids::generate(Flow::ID_PREFIX),
-        name: fields.name,
-        description: fields.description,
-        code: Some(fields.code),
-        source_type: "library".to_owned(),
-        flow_type: item.flow_type.clone(),
-        nodal_graph: fields.nodal_graph,
-        default_inputs: fields.default_inputs,
-        blueprint_input_definitions: Some(serde_json::to_value(&item.input_definitions)?),
-        workspace_id: fields.workspace_id.to_owned(),
-        owner_id: fields.owner_id.to_owned(),
-        visibility: fields.visibility.to_owned(),
-        team_id: fields.team_id.map(str::to_owned),
-        folder_id: fields.folder_id.map(str::to_owned),
-        workspace_folder_id: fields.workspace_folder_id.map(str::to_owned),
-        is_published: true,
-        library_external_id: external_id,
-        library_external_key: Some(item.item.key.clone()),
-        library_namespace: Some(item.item.namespace.clone()),
-        library_reference: Some(item.item.reference.clone()),
-        library_source_path: Some(item.item.source_path.clone()),
-        library_source_sha: Some(item.item.source_sha.clone()),
-        library_source_url: Some(item.item.source_url.clone()),
-        library_imported_at: Some(now),
-        content_updated_at: Some(now),
-    })
-    .await?;
-
-    let version = create!(FlowVersion {
-        flow_id: flow.id.clone(),
-        version: 1,
-        code: flow.code.clone(),
-        nodal_graph: if flow.flow_type == "nodal" {
-            flow.nodal_graph.clone()
-        } else {
-            None
-        },
-        flow_type: flow.flow_type.clone(),
-        published_by: Some(flow.owner_id.clone()),
-        published_at: now,
-    })
-    .await?;
-    Flow::query()
-        .filter(Flow::id.eq(&flow.id))
-        .update_values(db::values! { published_version_id: version.id })
-        .await?;
-    flow.published_version_id = Some(version.id);
-
-    Ok(flow)
 }

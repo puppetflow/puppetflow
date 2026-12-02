@@ -23,7 +23,9 @@ use crate::proprietary::authorization::AuthorizationContext;
 use crate::proprietary::authorization::visibility::{SharedColumns, shared_use, shared_view};
 use crate::proprietary::models::PrivateLibrary;
 use crate::proprietary::services::feature_flags;
-use crate::services::library::{external_client, input_schemas, nodal_compiler, snippet_arguments, snippet_references};
+use crate::services::flow::nodal_compiler;
+use crate::services::library::{external_client, input_schemas, snippet_references};
+use crate::services::snippet;
 use crate::services::storage::filesystem::{self, StorageDisk};
 use crate::support::coerce;
 
@@ -1126,7 +1128,7 @@ async fn snippet_with_code(item: LibrarySnippetItem, disk: &StorageDisk) -> lara
         && let Some(graph) = item.nodal_graph.clone()
         && coerce::trim(item.item.code.as_deref().unwrap_or_default()).is_empty()
     {
-        let arguments = snippet_arguments::validate(&item.args)?;
+        let arguments = snippet::arguments::validate(&item.args)?;
         let code = nodal_compiler::compile(&snippet_references::graph_value(&graph), "function", &arguments).await?;
         return Ok(item.with_code(code, Some(graph)));
     }
@@ -1140,7 +1142,7 @@ async fn snippet_with_code(item: LibrarySnippetItem, disk: &StorageDisk) -> lara
         return Ok(item.with_code(source, None));
     }
 
-    let arguments = snippet_arguments::validate(&item.args)?;
+    let arguments = snippet::arguments::validate(&item.args)?;
     let (code, graph) = nodal_source(&source, "function", &arguments).await?;
     let graph = graph.as_ref().and_then(LibraryNodalGraph::from_value);
 

@@ -100,11 +100,6 @@ pub fn int(arguments: &McpArguments, key: &str, default: i64) -> i64 {
     }
 }
 
-/// Whether the argument was sent, `null` included.
-pub fn has(arguments: &McpArguments, key: &str) -> bool {
-    arguments.contains_key(key)
-}
-
 async fn failure(
     label: &str,
     value: Option<&Value>,

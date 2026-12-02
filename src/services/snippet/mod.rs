@@ -1,10 +1,10 @@
+pub mod arguments;
+pub mod versions;
 mod write;
 
 use fancy_regex::Regex;
 use serde_json::Value;
 
-pub use crate::services::library::snippet_arguments as arguments;
-pub use crate::services::library::snippet_versions as versions;
 pub use write::{Operation, Written, write};
 
 use crate::models::{Flow, FlowVersion, Snippet, SnippetVersion};

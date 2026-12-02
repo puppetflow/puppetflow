@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::task;
 
-use crate::http::errors::{RunQuotaExceeded, UnresolvedVariable};
+use crate::http::errors::{RunQuotaExceeded, RunUnauthorized, UnresolvedVariable};
 use crate::models::{Flow, FlowRun};
 use crate::proprietary::services::licensing::LicenseRuntimeLocked;
 use crate::services::runs::{processor, settings, terminalizer};
@@ -108,5 +108,5 @@ fn is_unrecoverable(error: &laravel::Error) -> bool {
     error.is::<LicenseRuntimeLocked>()
         || error.is::<RunQuotaExceeded>()
         || error.is::<UnresolvedVariable>()
-        || [StatusCode::FORBIDDEN, StatusCode::UNPROCESSABLE_ENTITY].contains(&error.status())
+        || error.is::<RunUnauthorized>()
 }

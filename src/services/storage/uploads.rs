@@ -9,6 +9,7 @@ use crate::models::{MediaAsset, StoredUpload};
 use crate::services::storage::deletions::{self, STATUS_READY};
 use crate::services::storage::filesystem::{self, StorageDisk};
 use crate::services::storage::quota;
+use crate::support::mime;
 
 const RASTER_EXTENSIONS: [(&str, &str); 4] = [
     ("image/jpeg", "jpg"),
@@ -55,8 +56,8 @@ struct Metadata {
 }
 
 pub async fn store_raster_image(file: &UploadedFile, directory: &str) -> laravel::Result<String> {
-    let extension = file
-        .content_type()
+    let extension = mime::detect_file(file.path().to_owned())
+        .await
         .and_then(|mime| RASTER_EXTENSIONS.iter().find(|(raster, _)| *raster == mime))
         .map(|(_, extension)| *extension)
         .ok_or(InvalidUpload::RasterImage)?;
@@ -70,16 +71,18 @@ pub async fn store(file: &UploadedFile, directory: &str, filename: &str) -> lara
     let storage_path = versioned_storage_path(&path)?;
     let source_size = i64::try_from(file.size())?;
     let source = file.path().to_owned();
-    let source_checksum = tokio::task::spawn_blocking(move || filesystem::sha256_file(&source))
-        .await
-        .map_err(|_| laravel::Error::msg("Unable to inspect uploaded file."))??;
+    let (source_checksum, mime_type) = tokio::task::spawn_blocking(move || {
+        Ok::<_, std::io::Error>((filesystem::sha256_file(&source)?, mime::detect_path(&source)))
+    })
+    .await
+    .map_err(|_| laravel::Error::msg("Unable to inspect uploaded file."))??;
 
     write_and_persist(
         &path,
         &disk_name,
         &storage_path,
         async |disk| disk.put_upload(&storage_path, file).await,
-        file.content_type().map(str::to_owned),
+        mime_type.map(str::to_owned),
         source_size,
         &source_checksum,
     )

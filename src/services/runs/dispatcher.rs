@@ -4,8 +4,8 @@ use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::{Map, Value};
 
+use crate::http::errors::RunUnauthorized;
 use crate::models::{Flow, FlowRun, FlowVersion, User, Workspace};
-use crate::proprietary::policies::FlowPolicy;
 use crate::proprietary::services::licensing::guard;
 use crate::proprietary::services::runs::{ProductionRunDecision, production};
 use crate::services::runs::jobs::RunFlowJob;
@@ -49,11 +49,7 @@ pub async fn dispatch(flow: &mut Flow, user: &User, options: DispatchOptions) ->
     let input = effective_input(flow, workspace.as_ref(), options.input);
     let trigger_type = options.trigger_type.as_str();
 
-    if trigger_type == "manual" {
-        user.authorize(FlowPolicy::execute, flow).await?;
-    } else {
-        user.authorize(FlowPolicy::execute_automated, flow).await?;
-    }
+    bootstrapper::authorize_execution(user, flow, trigger_type).await?;
     resolver::resolve(
         &Value::Object(input.clone()),
         Some(&user.id),
@@ -76,7 +72,7 @@ pub async fn dispatch(flow: &mut Flow, user: &User, options: DispatchOptions) ->
                 None => None,
             };
             let Some(published_version) = published_version else {
-                return Err(laravel::abort_with(403, "This flow does not have a published version."));
+                return Err(RunUnauthorized::error("This flow does not have a published version."));
             };
             flow_version_id = Some(published_version.id);
             published_version.code
@@ -84,8 +80,7 @@ pub async fn dispatch(flow: &mut Flow, user: &User, options: DispatchOptions) ->
             code::resolve(flow, options.code_override.clone(), Some(user)).await?
         };
     if flow.source_type == "repository" && !resolved_code.as_deref().is_some_and(bootstrapper::php_truthy) {
-        return Err(laravel::abort_with(
-            403,
+        return Err(RunUnauthorized::error(
             "Repository flow source is not available to the current user.",
         ));
     }

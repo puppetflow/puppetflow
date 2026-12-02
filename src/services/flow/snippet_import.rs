@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::models::{Snippet, User};
 use crate::proprietary::policies::SnippetPolicy;
 use crate::services::library::snippet_references::{self, Rewrites};
-use crate::services::library::{snippet_arguments, snippet_versions};
+use crate::services::snippet::{arguments, versions};
 use crate::support::ids;
 
 /// Who owns the snippets an import creates.
@@ -71,7 +71,7 @@ pub async fn import(schemas: &[Value], actor: &User, owner: &Owner<'_>) -> larav
                     )
                     .into());
             }
-            snippet_arguments::validate(&args)?;
+            arguments::validate(&args)?;
         }
 
         let snippet = Snippet::create()
@@ -111,7 +111,7 @@ pub async fn import(schemas: &[Value], actor: &User, owner: &Owner<'_>) -> larav
             update = update.content_updated_at(Some(laravel::now().timestamp()));
         }
         update.code(code).nodal_graph(nodal_graph).await?;
-        snippet_versions::publish(&mut snippet, Some(&actor.id)).await?;
+        versions::publish(&mut snippet, Some(&actor.id)).await?;
     }
 
     Ok(rewrites)

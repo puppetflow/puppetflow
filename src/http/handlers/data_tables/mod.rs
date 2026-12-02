@@ -6,11 +6,13 @@ pub mod tables;
 use laravel::auth::Authorizable;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
+use serde_json::Value;
 
 use crate::http::CurrentWorkspace;
 use crate::models::{DataTable, User};
 use crate::proprietary::policies::DataTablePolicy;
 use crate::services::data_table::rows::ColumnFilter;
+use crate::support::{coerce, php_input};
 
 fn current_workspace_id(request: &Request) -> String {
     request
@@ -44,9 +46,20 @@ async fn authorize_update(user: &User, workspace_id: &str, table: &DataTable) ->
     user.authorize(DataTablePolicy::update, table).await
 }
 
-/// The `per_page` query parameter as PHP's `$request->integer('per_page', 50)`, clamped to 1..=100.
-fn per_page(raw: Option<&str>) -> u64 {
-    let value = raw.map_or(50, php_intval);
+/// The query string as PHP reads it, for the rules that depend on how a parameter is shaped.
+fn query_input(request: &Request) -> Value {
+    php_input::query(request.uri().query())
+}
+
+/// `$request->integer('per_page', 50)` clamped to 1..=100: a blank value counts as 0.
+fn per_page(input: &Value) -> u64 {
+    let value = match input.get("per_page") {
+        None => 50,
+        Some(Value::String(raw)) => php_intval(raw),
+        Some(Value::Array(items)) => i64::from(!items.is_empty()),
+        Some(Value::Object(map)) => i64::from(!map.is_empty()),
+        Some(_) => 0,
+    };
 
     u64::try_from(value.clamp(1, 100)).unwrap_or(50)
 }
@@ -66,62 +79,99 @@ fn php_intval(raw: &str) -> i64 {
     if negative { -value } else { value }
 }
 
-/// One `filters[n]` entry of a query string, checked by [`checked_filters`].
-#[laravel::input]
-pub struct FilterQuery {
-    pub column_id: Option<String>,
-    pub operator: Option<String>,
-    pub value: Option<String>,
-}
-
-/// The query string filters with the rules of PHP's `filters.*` validation.
-fn checked_filters(filters: Vec<FilterQuery>, errors: &mut InvalidInput) -> Vec<ColumnFilter> {
-    if filters.len() > 20 {
+/// The query string `filters` with the rules `sometimes|array|max:20`, `filters.*.column_id`
+/// `required|string`, `filters.*.operator` `required|string|max:40` and `filters.*.value`
+/// `nullable|string|max:2000`, reported in the order PHP reports them.
+fn query_filters(input: &Value, errors: &mut InvalidInput) -> Vec<ColumnFilter> {
+    let Some(filters) = input.get("filters") else {
+        return Vec::new();
+    };
+    if !coerce::is_array(filters) {
+        errors.add("filters", "The filters field must be an array.");
+        return Vec::new();
+    }
+    let entries = coerce::array_entries(filters);
+    if entries.len() > 20 {
         errors.add("filters", "The filters field must not have more than 20 items.");
     }
 
-    let mut checked = Vec::with_capacity(filters.len());
-    for (index, filter) in filters.into_iter().enumerate() {
-        let column_id = filter.column_id.filter(|value| !value.is_empty());
-        let operator = filter.operator.filter(|value| !value.is_empty());
-        if column_id.is_none() {
-            errors.add(
-                format!("filters.{index}.column_id"),
-                format!("The filters.{index}.column_id field is required."),
-            );
-        }
-        match &operator {
-            None => {
-                errors.add(
-                    format!("filters.{index}.operator"),
-                    format!("The filters.{index}.operator field is required."),
-                );
-            }
-            Some(operator) if operator.chars().count() > 40 => {
-                errors.add(
-                    format!("filters.{index}.operator"),
-                    format!("The filters.{index}.operator field must not be greater than 40 characters."),
-                );
-            }
-            Some(_) => {}
-        }
-        if filter.value.as_ref().is_some_and(|value| value.chars().count() > 2000) {
-            errors.add(
-                format!("filters.{index}.value"),
-                format!("The filters.{index}.value field must not be greater than 2000 characters."),
-            );
-        }
-
-        if let (Some(column_id), Some(operator)) = (column_id, operator) {
-            checked.push(ColumnFilter {
-                column_id,
-                operator,
-                value: filter.value,
-            });
-        }
+    let field = |entry: &Value, name: &str| entry.get(name).cloned().unwrap_or(Value::Null);
+    for (key, entry) in &entries {
+        check_filter_field(
+            errors,
+            &format!("filters.{key}.column_id"),
+            &field(entry, "column_id"),
+            true,
+            None,
+        );
+    }
+    for (key, entry) in &entries {
+        check_filter_field(
+            errors,
+            &format!("filters.{key}.operator"),
+            &field(entry, "operator"),
+            true,
+            Some(40),
+        );
+    }
+    for (key, entry) in &entries {
+        check_filter_field(
+            errors,
+            &format!("filters.{key}.value"),
+            &field(entry, "value"),
+            false,
+            Some(2000),
+        );
     }
 
-    checked
+    entries
+        .into_iter()
+        .filter_map(|(_, entry)| {
+            Some(ColumnFilter {
+                column_id: entry.get("column_id")?.as_str()?.to_owned(),
+                operator: entry.get("operator")?.as_str()?.to_owned(),
+                value: entry.get("value").and_then(Value::as_str).map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+fn check_filter_field(errors: &mut InvalidInput, attribute: &str, value: &Value, required: bool, max: Option<usize>) {
+    let size = match value {
+        Value::Null => {
+            if required {
+                errors.add(attribute, format!("The {attribute} field is required."));
+            }
+            return;
+        }
+        Value::String(text) => text.chars().count(),
+        Value::Array(items) if items.is_empty() && required => {
+            errors.add(attribute, format!("The {attribute} field is required."));
+            return;
+        }
+        Value::Object(map) if map.is_empty() && required => {
+            errors.add(attribute, format!("The {attribute} field is required."));
+            return;
+        }
+        other => {
+            errors.add(attribute, format!("The {attribute} field must be a string."));
+            coerce::array_len(other)
+        }
+    };
+    if let Some(max) = max
+        && size > max
+    {
+        let unit = if value.is_string() { "characters" } else { "items" };
+        let verb = if value.is_string() {
+            "be greater than"
+        } else {
+            "have more than"
+        };
+        errors.add(
+            attribute,
+            format!("The {attribute} field must not {verb} {max} {unit}."),
+        );
+    }
 }
 
 /// `filters` of a JSON body, validated by the input struct that holds them.

@@ -1,7 +1,6 @@
 // The replay recording storage in this file implements paid Puppetflow features and is licensed under
 // the Puppetflow Proprietary License. See LICENSE_PROPRIETARY.md.
 
-use std::io::Read;
 use std::path::Path;
 
 use laravel::http::File;
@@ -10,6 +9,7 @@ use laravel::prelude::*;
 use crate::models::{FlowRun, FlowRunArtifact};
 use crate::services::storage::paths::RunPaths;
 use crate::services::storage::{filesystem, queries, sniff};
+use crate::support::mime;
 
 const INLINE_RASTER_EXTENSIONS: [(&str, &[&str]); 4] = [
     ("image/jpeg", &["jpg", "jpeg"]),
@@ -136,7 +136,10 @@ async fn make_stored(
 
 fn verified_raster_mime_type(path: &Path, filename: &str) -> Option<&'static str> {
     let extension = extension(filename)?;
-    let mime_type = sniff_raster(path)?;
+    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return None;
+    }
+    let mime_type = mime::detect_path(path)?;
 
     INLINE_RASTER_EXTENSIONS
         .iter()
@@ -148,25 +151,4 @@ fn verified_raster_mime_type(path: &Path, filename: &str) -> Option<&'static str
 fn extension(filename: &str) -> Option<String> {
     let (_, extension) = filename.rsplit_once('.')?;
     (!extension.is_empty()).then(|| extension.to_lowercase())
-}
-
-fn sniff_raster(path: &Path) -> Option<&'static str> {
-    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
-        return None;
-    }
-    let mut header = [0u8; 12];
-    let read = std::fs::File::open(path).ok()?.read(&mut header).ok()?;
-    let header = &header[..read];
-
-    if header.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some("image/jpeg")
-    } else if header.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
-        Some("image/png")
-    } else if header.starts_with(b"GIF87a") || header.starts_with(b"GIF89a") {
-        Some("image/gif")
-    } else if header.len() == 12 && &header[..4] == b"RIFF" && &header[8..12] == b"WEBP" {
-        Some("image/webp")
-    } else {
-        None
-    }
 }

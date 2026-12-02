@@ -2,20 +2,29 @@ use serde_json::{Map, Value};
 
 use crate::support::coerce;
 
+/// Top-level fields that `TrimStrings` leaves untrimmed (`bootstrap/app.php`).
+const UNTRIMMED: [&str; 2] = ["code", "default_flow_code"];
+
 /// The query string as PHP decodes it (`a[]=1&b[k]=2`), after Laravel's `TrimStrings` and
 /// `ConvertEmptyStringsToNull` middleware.
-pub fn input(query: Option<&str>) -> Value {
-    let mut input = Value::Object(Map::new());
-    for pair in query.unwrap_or_default().split('&').filter(|pair| !pair.is_empty()) {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let key = decode(key);
-        let value = coerce::trim(&decode(value)).to_owned();
-        let value = if value.is_empty() {
-            Value::Null
-        } else {
-            Value::String(value)
-        };
+pub fn query(query: Option<&str>) -> Value {
+    let pairs = query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (decode(key), Value::String(decode(value)))
+        });
 
+    normalize(form(pairs))
+}
+
+/// Named values nested as PHP registers request variables: `a[b][]` appends to `b` of `a`, and
+/// `.` or spaces in a top-level name become `_`.
+pub fn form(pairs: impl IntoIterator<Item = (String, Value)>) -> Value {
+    let mut input = Value::Object(Map::new());
+    for (key, value) in pairs {
         let (base, segments) = segments(&key);
         if base.is_empty() {
             continue;
@@ -27,19 +36,33 @@ pub fn input(query: Option<&str>) -> Value {
     input
 }
 
-/// Decoded JSON input after Laravel's `TrimStrings` and `ConvertEmptyStringsToNull` middleware.
+/// Decoded input after Laravel's `TrimStrings` and `ConvertEmptyStringsToNull` middleware.
 pub fn normalize(value: Value) -> Value {
     match value {
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, item)| {
+                    let trim = !(item.is_string() && UNTRIMMED.contains(&key.as_str()));
+                    (key, clean(item, trim))
+                })
+                .collect(),
+        ),
+        other => clean(other, true),
+    }
+}
+
+fn clean(value: Value, trim: bool) -> Value {
+    match value {
         Value::String(text) => {
-            let trimmed = coerce::trim(&text);
-            if trimmed.is_empty() {
+            let text = if trim { coerce::trim(&text) } else { text.as_str() };
+            if text.is_empty() {
                 Value::Null
             } else {
-                Value::String(trimmed.to_owned())
+                Value::String(text.to_owned())
             }
         }
-        Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
-        Value::Object(map) => Value::Object(map.into_iter().map(|(key, item)| (key, normalize(item))).collect()),
+        Value::Array(items) => Value::Array(items.into_iter().map(|item| clean(item, true)).collect()),
+        Value::Object(map) => Value::Object(map.into_iter().map(|(key, item)| (key, clean(item, true))).collect()),
         other => other,
     }
 }
@@ -51,10 +74,14 @@ fn decode(value: &str) -> String {
 
 /// `a[b][]` is `a` with the segments `b` and `` (an appended entry).
 fn segments(key: &str) -> (String, Vec<String>) {
+    let key = key.trim_start_matches(' ');
     let Some(open) = key.find('[') else {
-        return (key.to_owned(), Vec::new());
+        return (mangle(key), Vec::new());
     };
-    let base = key[..open].to_owned();
+    if !key[open..].contains(']') {
+        return (format!("{}_{}", mangle(&key[..open]), &key[open + 1..]), Vec::new());
+    }
+    let base = mangle(&key[..open]);
     let mut segments = Vec::new();
     let mut rest = &key[open..];
     while let Some(stripped) = rest.strip_prefix('[') {
@@ -66,6 +93,10 @@ fn segments(key: &str) -> (String, Vec<String>) {
     }
 
     (base, segments)
+}
+
+fn mangle(name: &str) -> String {
+    name.replace([' ', '.'], "_")
 }
 
 fn insert(target: &mut Value, path: &[String], value: Value) {

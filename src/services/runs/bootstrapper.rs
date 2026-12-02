@@ -2,6 +2,7 @@ use indexmap::IndexMap;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::http::errors::RunUnauthorized;
 use crate::models::{Flow, FlowRun, FlowTrigger, FlowVersion, User};
 use crate::proprietary::policies::{FlowPolicy, FlowTriggerPolicy};
 use crate::services::flow::input_resource_resolver;
@@ -41,7 +42,7 @@ pub async fn bootstrap(run: &mut FlowRun) -> laravel::Result<(Flow, Value, Index
 
 async fn authorize_run(run: &FlowRun) -> laravel::Result<(Flow, User)> {
     let Some(flow) = Flow::find(&run.flow_id).await? else {
-        return Err(laravel::abort_with(403, "The flow for this run no longer exists."));
+        return Err(RunUnauthorized::error("The flow for this run no longer exists."));
     };
 
     let user = match &run.triggered_by {
@@ -49,19 +50,34 @@ async fn authorize_run(run: &FlowRun) -> laravel::Result<(Flow, User)> {
         _ => None,
     };
     let Some(user) = user else {
-        return Err(laravel::abort_with(
-            403,
+        return Err(RunUnauthorized::error(
             "The user who triggered this run no longer exists.",
         ));
     };
 
-    if run.trigger_type == "manual" {
-        user.authorize(FlowPolicy::execute, &flow).await?;
-    } else {
-        user.authorize(FlowPolicy::execute_automated, &flow).await?;
-    }
+    authorize_execution(&user, &flow, &run.trigger_type).await?;
 
     Ok((flow, user))
+}
+
+/// Authorizes `user` to execute `flow`, with the automated ability for anything but manual runs.
+pub async fn authorize_execution(user: &User, flow: &Flow, trigger_type: &str) -> laravel::Result<()> {
+    let manual = trigger_type == "manual";
+    let allowed = if manual {
+        user.can(FlowPolicy::execute, flow).await?
+    } else {
+        user.can(FlowPolicy::execute_automated, flow).await?
+    };
+    if allowed {
+        return Ok(());
+    }
+
+    let denial = if manual {
+        user.authorize(FlowPolicy::execute, flow).await
+    } else {
+        user.authorize(FlowPolicy::execute_automated, flow).await
+    };
+    Err(RunUnauthorized::denied(denial))
 }
 
 /// The active trigger `trigger_id` of `flow`, when its owner `user` may still use it.
@@ -81,13 +97,16 @@ pub async fn authorize_trigger_execution(
         .first()
         .await?;
     let Some(trigger) = trigger.filter(|trigger| trigger.user_id == user.id) else {
-        return Err(laravel::abort_with(
-            403,
+        return Err(RunUnauthorized::error(
             "The trigger is no longer available to its owner.",
         ));
     };
 
-    user.authorize(FlowTriggerPolicy::r#use, &trigger).await?;
+    if !user.can(FlowTriggerPolicy::r#use, &trigger).await? {
+        return Err(RunUnauthorized::denied(
+            user.authorize(FlowTriggerPolicy::r#use, &trigger).await,
+        ));
+    }
 
     Ok(Some(trigger))
 }
@@ -118,10 +137,7 @@ async fn refresh_code_snapshot(run: &mut FlowRun, flow: &Flow, user: &User) -> l
         return Ok(());
     }
     if flow.source_type == "repository" {
-        return Err(laravel::abort_with(
-            403,
-            "Repository flow source is no longer available.",
-        ));
+        return Err(RunUnauthorized::error("Repository flow source is no longer available."));
     }
 
     Ok(())

@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::models::{Flow, FlowRun, FlowRunArtifact, FlowVersion};
 use crate::services::storage::{deletions, uploads};
-use crate::support::{ids, storage_path};
+use crate::support::{datetime, ids, storage_path};
 
 macro_rules! fill_flow {
     ($builder:ident, $data:expr) => {{
@@ -255,17 +255,17 @@ pub async fn update(flow: &mut Flow, data: &Map<String, Value>) -> laravel::Resu
     Ok(())
 }
 
-/// Deletes a flow without active runs, then removes its run artifacts and uploads after commit.
+/// Deletes a flow without active runs, then removes its run artifacts and uploads once the
+/// outermost transaction commits.
 pub async fn delete(flow: Flow) -> laravel::Result<()> {
-    let flow_id = flow.id.clone();
-    let deletion_ids = db::transaction(async |_| {
+    db::transaction(async |_| {
         Flow::query()
-            .filter(Flow::id.eq(&flow_id))
+            .filter(Flow::id.eq(&flow.id))
             .lock_for_update()
             .first()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        if has_active_runs(std::slice::from_ref(&flow_id)).await? {
+        if has_active_runs(std::slice::from_ref(&flow.id)).await? {
             return Err(InvalidInput::new()
                 .with(
                     "flow",
@@ -274,22 +274,24 @@ pub async fn delete(flow: Flow) -> laravel::Result<()> {
                 .into());
         }
 
-        let deletion_ids = stage_artifact_deletions(&flow_id).await?;
-        Flow::query().filter(Flow::id.eq(&flow_id)).delete().await?;
+        let deletion_ids = stage_artifact_deletions(&flow.id).await?;
+        Flow::query().filter(Flow::id.eq(&flow.id)).delete().await?;
 
-        Ok(deletion_ids)
+        let flow = flow.clone();
+        db::after_commit(async move || {
+            deletions::dispatch(deletion_ids).await;
+            if let Err(error) = deletions::delete_flow(&flow).await {
+                tracing::warn!(flow_id = %flow.id, %error, "failed to delete flow artifacts");
+            }
+            if let Err(error) = uploads::delete_directory(&split_id_path(&flow.id)).await {
+                tracing::warn!(flow_id = %flow.id, %error, "failed to delete flow uploads");
+            }
+
+            Ok(())
+        })
+        .await
     })
-    .await?;
-
-    deletions::dispatch(deletion_ids).await;
-    if let Err(error) = deletions::delete_flow(&flow).await {
-        tracing::warn!(flow_id = %flow.id, %error, "failed to delete flow artifacts");
-    }
-    if let Err(error) = uploads::delete_directory(&split_id_path(&flow.id)).await {
-        tracing::warn!(flow_id = %flow.id, %error, "failed to delete flow uploads");
-    }
-
-    Ok(())
+    .await
 }
 
 pub async fn has_active_runs(flow_ids: &[String]) -> laravel::Result<bool> {
@@ -396,9 +398,5 @@ fn json(value: &Value) -> Option<Value> {
 }
 
 pub fn timestamp(value: &Value) -> Option<Timestamp> {
-    let text = value.as_str()?;
-
-    text.parse()
-        .ok()
-        .or_else(|| format!("{}Z", text.replace(' ', "T")).parse().ok())
+    datetime::parse(value.as_str()?)
 }

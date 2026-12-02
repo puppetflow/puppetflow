@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use laravel::config::Section;
 use laravel::console::{Console, command};
 use laravel::model::update;
-use laravel::prelude::*;
 use laravel::task;
 use laravel::time::Timestamp;
 use serde_json::{Map, Value, json};
@@ -11,6 +10,7 @@ use serde_json::{Map, Value, json};
 use super::numeric_option;
 use crate::config::app::AppSettings;
 use crate::config::puppetflow::Puppetflow;
+use crate::http::errors::RunUnauthorized;
 use crate::models::{Flow, FlowRun, FlowTrigger, Snippet, User};
 use crate::proprietary::services::licensing::guard;
 use crate::services::flow::input_resource_resolver;
@@ -19,16 +19,7 @@ use crate::services::runs::dispatcher::DispatchOptions;
 use crate::services::runs::{runner, terminalizer};
 use crate::services::runtime::{cli, exporter};
 use crate::services::variable::resolver;
-
-const CRON_ALIASES: [(&str, &str); 7] = [
-    ("@yearly", "0 0 1 1 *"),
-    ("@annually", "0 0 1 1 *"),
-    ("@monthly", "0 0 1 * *"),
-    ("@weekly", "0 0 * * 0"),
-    ("@daily", "0 0 * * *"),
-    ("@midnight", "0 0 * * *"),
-    ("@hourly", "0 * * * *"),
-];
+use crate::support::cron::{self, CronExpression};
 
 /// Run a flow locally with a visible browser
 #[command("flow:run")]
@@ -288,7 +279,7 @@ pub async fn run_scheduled_triggers(app: Section<AppSettings>, console: &mut Con
         match fire_if_due(&mut trigger, now, &app.timezone).await {
             Ok(true) => fired += 1,
             Ok(false) => {}
-            Err(error) if error.status() == StatusCode::FORBIDDEN => {
+            Err(error) if error.is::<RunUnauthorized>() => {
                 tracing::info!("Cron trigger {} skipped: {error}", trigger.id);
             }
             Err(error) => tracing::error!("Cron trigger {} failed: {error}", trigger.id),
@@ -313,11 +304,13 @@ async fn fire_if_due(trigger: &mut FlowTrigger, now: Timestamp, default_timezone
         return Ok(false);
     };
 
+    let expression = CronExpression::new(expression).map_err(laravel::Error::msg)?;
     let owner = User::find(&trigger.user_id).await?;
     let timezone = owner
         .as_ref()
         .map_or_else(|| default_timezone.to_owned(), |owner| owner.timezone.clone());
-    if !cron_is_due(expression, &timezone, now)? {
+    let timezone = cron::timezone(&timezone).map_err(laravel::Error::msg)?;
+    if !expression.is_due(now, &timezone).map_err(laravel::Error::msg)? {
         return Ok(false);
     }
 
@@ -353,29 +346,6 @@ async fn fire_if_due(trigger: &mut FlowTrigger, now: Timestamp, default_timezone
     .await?;
 
     Ok(true)
-}
-
-/// Whether the five-field cron `expression` matches the minute of `now` in `timezone`.
-fn cron_is_due(expression: &str, timezone: &str, now: Timestamp) -> laravel::Result<bool> {
-    let expression = expression.trim();
-    let expression = CRON_ALIASES
-        .iter()
-        .find(|(alias, _)| alias.eq_ignore_ascii_case(expression))
-        .map_or(expression, |(_, expanded)| expanded);
-    if expression.split_whitespace().count() != 5 {
-        return Err(laravel::Error::msg(format!(
-            "{expression} is not a valid CRON expression"
-        )));
-    }
-
-    let crontab = cronexpr::parse_crontab(&format!("{expression} {timezone}"))
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    let timestamp = cronexpr::MakeTimestamp::from_second(now.as_second())
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
-
-    crontab
-        .matches(timestamp)
-        .map_err(|error| laravel::Error::msg(error.to_string()))
 }
 
 /// A decoded JSON value as the keyed array PHP merges into: lists keep their indexes as keys.

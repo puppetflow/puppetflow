@@ -22,6 +22,25 @@ pub struct UnresolvedVariable {
     pub key: String,
 }
 
+/// PHP's `AuthorizationException` raised while starting or bootstrapping a run.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RunUnauthorized(pub String);
+
+impl RunUnauthorized {
+    pub fn error(message: impl Into<String>) -> laravel::Error {
+        laravel::Error::new(StatusCode::FORBIDDEN, Self(message.into()))
+    }
+
+    /// A policy denial from `authorize`, keeping its status and message.
+    pub fn denied(denial: laravel::Result<()>) -> laravel::Error {
+        match denial {
+            Err(error) => laravel::Error::new(error.status(), Self(error.to_string())),
+            Ok(()) => Self::error("This action is unauthorized."),
+        }
+    }
+}
+
 pub fn render_run_quota_exceeded(error: &RunQuotaExceeded, request: &Request, _: StatusCode) -> Option<Response> {
     Some(message_or_back(
         request,
@@ -39,9 +58,9 @@ pub fn render_unresolved_variable(error: &UnresolvedVariable, request: &Request,
 }
 
 /// Renders 403, 404, 500 and 503 errors of browser requests with the dashboard's error page.
-pub fn render_error_page(response: Response, _error: &laravel::Error, request: &Request) -> Response {
+pub fn render_error_page(response: Response, error: &laravel::Error, request: &Request) -> Response {
     let status = response.status();
-    if status == StatusCode::PAYLOAD_TOO_LARGE {
+    if status == StatusCode::PAYLOAD_TOO_LARGE && is_post_too_large(error) {
         return message_or_back(request, status, post_too_large_message());
     }
     if request.expects_json() || request.session().is_err() || !ERROR_PAGE_STATUSES.contains(&status.as_u16()) {
@@ -52,6 +71,14 @@ pub fn render_error_page(response: Response, _error: &laravel::Error, request: &
     };
 
     (status, inertia.render(ERROR_PAGE, props! { status => status.as_u16() })).into_response()
+}
+
+/// The framework's body limits, PHP's `PostTooLargeException`, as opposed to an application's own `413`.
+fn is_post_too_large(error: &laravel::Error) -> bool {
+    error
+        .chain()
+        .last()
+        .is_some_and(|cause| cause.to_string() == "The POST data is too large.")
 }
 
 fn post_too_large_message() -> String {

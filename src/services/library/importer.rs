@@ -6,17 +6,18 @@ use indexmap::IndexMap;
 use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use crate::dto::library::{LibraryBlueprint, LibraryFlowItem, LibraryImportOverrides, LibrarySnippetItem};
 use crate::models::{Flow, Snippet, User, Workspace};
 use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::{DataTablePolicy, FlowPolicy, SnippetPolicy};
 use crate::proprietary::services::feature_flags;
-use crate::services::library::install::{self, FlowFields, SnippetDestination, SnippetFields};
+use crate::services::flow::{data_table_import, input_resource_import, persistence};
+use crate::services::library::install::{self, SnippetDestination, SnippetFields};
 use crate::services::library::snippet_dependencies::{covers_destination, invalid, namespace_of};
 use crate::services::library::snippet_references::{self, Rewrites};
-use crate::services::library::{appearance, catalog, data_tables, external_client, input_resources};
+use crate::services::library::{appearance, catalog, external_client};
 use crate::services::workspace::rows;
 use crate::support::coerce;
 
@@ -309,16 +310,20 @@ async fn import_flow(
     let mut default_inputs =
         Some(item.default_inputs.clone()).filter(|inputs| coerce::is_array(inputs) && !coerce::is_empty_array(inputs));
     if create_data_tables && !item.data_tables.is_empty() {
-        default_inputs = data_tables::import(
-            &item.data_tables,
-            default_inputs.as_ref(),
-            &data_tables::Destination {
-                workspace_id: &workspace.id,
-                owner_id,
-                visibility,
-                team_id: overrides.flow_team_id(),
-            },
-        )
+        let schemas = serde_json::to_value(&item.data_tables)?;
+        default_inputs = map_inputs(default_inputs.as_ref(), async |inputs| {
+            data_table_import::import(
+                schemas.as_array().map(Vec::as_slice).unwrap_or_default(),
+                inputs,
+                &data_table_import::Owner {
+                    workspace_id: &workspace.id,
+                    owner_id,
+                    visibility,
+                    team_id: overrides.flow_team_id(),
+                },
+            )
+            .await
+        })
         .await?;
     }
 
@@ -327,27 +332,38 @@ async fn import_flow(
     } else {
         item.item.description.clone().or_else(|| blueprint.description.clone())
     };
-    let mut flow = install::create_flow(
-        item,
-        FlowFields {
-            name: overrides.name.clone().unwrap_or_else(|| label.to_owned()),
-            description,
-            code,
-            nodal_graph,
-            default_inputs,
-            workspace_id: &workspace.id,
-            owner_id,
-            visibility,
-            team_id: overrides.flow_team_id(),
-            folder_id: overrides.flow_folder_id(),
-            workspace_folder_id: overrides.flow_workspace_folder_id(),
-        },
-        external_id,
-    )
-    .await?;
+    let attributes = json!({
+        "name": overrides.name.clone().unwrap_or_else(|| label.to_owned()),
+        "description": description,
+        "code": code,
+        "source_type": "library",
+        "flow_type": item.flow_type,
+        "nodal_graph": nodal_graph,
+        "default_inputs": default_inputs,
+        "blueprint_input_definitions": item.input_definitions,
+        "workspace_id": workspace.id,
+        "owner_id": owner_id,
+        "visibility": visibility,
+        "team_id": overrides.flow_team_id(),
+        "folder_id": overrides.flow_folder_id(),
+        "workspace_folder_id": overrides.flow_workspace_folder_id(),
+        "is_published": true,
+        "library_external_id": external_id,
+        "library_external_key": item.item.key,
+        "library_namespace": item.item.namespace,
+        "library_reference": item.item.reference,
+        "library_source_path": item.item.source_path,
+        "library_source_sha": item.item.source_sha,
+        "library_source_url": item.item.source_url,
+        "library_imported_at": laravel::now().timestamp().to_string(),
+    });
+    let mut flow = persistence::create(attributes.as_object().expect("flow attributes are an object")).await?;
 
     let current_inputs = flow.default_inputs.clone().filter(coerce::is_array);
-    let default_inputs = input_resources::clear_unavailable(current_inputs.as_ref(), &flow, user, workspace).await?;
+    let default_inputs = map_inputs(current_inputs.as_ref(), async |inputs| {
+        input_resource_import::clear_unavailable(inputs, &flow, user, workspace).await
+    })
+    .await?;
     if default_inputs != flow.default_inputs {
         update!(flow { default_inputs }).await?;
     }
@@ -599,6 +615,35 @@ fn import_convention(item: &LibrarySnippetItem) -> String {
 
 fn child_references(code: Option<&str>, graph: Option<&crate::dto::library::LibraryNodalGraph>) -> Vec<String> {
     snippet_references::references(code, snippet_references::item_graph(graph).as_ref())
+}
+
+/// Runs `apply` on default inputs keyed by name, keeping a list shaped as a list.
+async fn map_inputs(
+    inputs: Option<&Value>,
+    apply: impl AsyncFnOnce(Option<&Map<String, Value>>) -> laravel::Result<Option<Map<String, Value>>>,
+) -> laravel::Result<Option<Value>> {
+    let (map, is_list) = match inputs {
+        Some(Value::Object(map)) => (Some(map.clone()), false),
+        Some(Value::Array(items)) => (
+            Some(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| (index.to_string(), value.clone()))
+                    .collect(),
+            ),
+            true,
+        ),
+        _ => (None, false),
+    };
+
+    Ok(apply(map.as_ref()).await?.map(|map| {
+        if is_list {
+            Value::Array(map.into_iter().map(|(_, value)| value).collect())
+        } else {
+            Value::Object(map)
+        }
+    }))
 }
 
 fn filled(value: &str) -> bool {

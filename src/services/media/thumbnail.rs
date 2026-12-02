@@ -95,7 +95,7 @@ pub struct GenerateMediaVideoThumbnail {
     pub media_asset_id: String,
 }
 
-#[job(tries = 3)]
+#[job(tries = 3, timeout = 630.seconds())]
 impl GenerateMediaVideoThumbnail {
     pub async fn handle(self) -> laravel::Result<()> {
         let asset = MediaAsset::query()

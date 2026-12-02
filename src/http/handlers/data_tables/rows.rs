@@ -4,17 +4,10 @@ use laravel::validation::{InvalidInput, Rules, Sometimes, ValidatesRequest};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{FilterQuery, authorize_update, authorize_view, can_update_in_workspace, checked_filters, per_page};
+use super::{authorize_update, authorize_view, can_update_in_workspace, per_page, query_filters, query_input};
 use crate::http::CurrentContext;
 use crate::models::DataTable;
 use crate::services::data_table::rows;
-
-#[laravel::query]
-pub struct RowsQuery {
-    pub per_page: Option<String>,
-    #[default]
-    pub filters: Vec<FilterQuery>,
-}
 
 #[laravel::input]
 pub struct StoreDataTableRow {
@@ -75,14 +68,14 @@ pub async fn index(
     request: Request,
 ) -> laravel::Result<Json<Value>> {
     authorize_view(&user, &workspace.id, &table).await?;
-    let query: RowsQuery = request.query().await?;
+    let input = query_input(&request);
     let mut errors = InvalidInput::new();
-    let filters = checked_filters(query.filters, &mut errors);
+    let filters = query_filters(&input, &mut errors);
     if !errors.is_empty() {
         return Err(errors.into());
     }
 
-    let page = rows::paginate(&table, per_page(query.per_page.as_deref()), &filters, None, "asc").await?;
+    let page = rows::paginate(&table, per_page(&input), &filters, None, "asc").await?;
 
     Ok(Json(serde_json::to_value(page)?))
 }

@@ -1,7 +1,6 @@
 // Explicit proprietary scope: shared trigger and action scopes in this module implement paid Puppetflow
 // features and are licensed under the Puppetflow Proprietary License. See LICENSE_PROPRIETARY.md.
 
-mod cron;
 mod validation;
 
 use std::future::Future;
@@ -18,7 +17,7 @@ use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::{FlowActionPolicy, FlowPolicy, FlowTriggerPolicy};
 use crate::proprietary::services::feature_flags;
 use crate::proprietary::services::licensing::iso8601;
-use crate::support::{coerce, ids};
+use crate::support::{coerce, cron, ids};
 
 const FORBIDDEN_WEBHOOK_HEADERS: [&str; 5] = [
     "connection",

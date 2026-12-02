@@ -14,13 +14,14 @@ use crate::models::{
 };
 use crate::proprietary::policies::{DataTablePolicy, FlowPolicy, MailboxWatcherPolicy};
 use crate::rules::{NodalGraphContext, ValidDraftNodalGraph, nodal_catalog_entries, validate_nodal_graph};
+use crate::services::flow::persistence;
 use crate::services::flow::query::editor;
 use crate::services::flow::serialization::{date, is_library_locked};
-use crate::services::flow::{attributes, persistence};
 use crate::services::library::catalog::LibraryChild;
 use crate::services::library::install::SnippetDestination;
 use crate::services::library::{appearance, catalog, input_schemas, snippet_dependencies, snippet_references};
 use crate::services::storage::cookie;
+use crate::support::coerce;
 
 const STALE_DRAFT: &str = "This flow was updated by someone else. Refresh the latest version or force-save yours.";
 
@@ -247,8 +248,7 @@ pub async fn publish(
     let force = request
         .parse::<Map<String, Value>>()?
         .get("force_current_version")
-        .and_then(attributes::boolean)
-        .unwrap_or(false);
+        .is_some_and(coerce::to_bool);
 
     let version = db::transaction_with_attempts(3, async |_| {
         let mut locked = lock(&flow.id).await?;

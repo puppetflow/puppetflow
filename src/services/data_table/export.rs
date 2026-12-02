@@ -1,8 +1,8 @@
 use laravel::stream::{BoxStream, StreamExt, try_stream};
 use serde_json::{Map, Value};
-use unicode_normalization::UnicodeNormalization;
 
 use crate::models::DataTableColumn;
+use crate::support::str;
 
 pub const FORMATS: [&str; 3] = ["csv", "json", "xml"];
 
@@ -16,7 +16,7 @@ pub fn content_type(format: &str) -> &'static str {
 
 /// The download name: the table name as an ASCII slug, or `data-table-{id}` when nothing remains.
 pub fn filename(table_name: &str, table_id: &str, format: &str) -> String {
-    let slug = slug(table_name);
+    let slug = str::slug(table_name);
     let base = if slug.is_empty() {
         format!("data-table-{table_id}")
     } else {
@@ -24,32 +24,6 @@ pub fn filename(table_name: &str, table_id: &str, format: &str) -> String {
     };
 
     format!("{base}.{format}")
-}
-
-fn slug(value: &str) -> String {
-    let ascii: String = value
-        .replace('_', "-")
-        .replace('@', "-at-")
-        .nfkd()
-        .filter(char::is_ascii)
-        .collect::<String>()
-        .to_lowercase();
-
-    let mut slug = String::with_capacity(ascii.len());
-    let mut separates = false;
-    for char in ascii.chars() {
-        if char.is_ascii_alphanumeric() {
-            if separates && !slug.is_empty() {
-                slug.push('-');
-            }
-            slug.push(char);
-            separates = false;
-        } else if char == '-' || char.is_ascii_whitespace() {
-            separates = true;
-        }
-    }
-
-    slug
 }
 
 /// The export file, written as the rows (keyed by column ID) are read.

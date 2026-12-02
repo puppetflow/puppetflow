@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest};
 use serde_json::{Map, Value, json};
 
-use super::{FilterInput, FilterQuery, authorize_view, can_update_in_workspace, checked_filters, per_page};
+use super::{FilterInput, authorize_view, can_update_in_workspace, per_page, query_filters, query_input};
 use crate::http::CurrentContext;
 use crate::models::{DataTable, DataTableColumn, User};
 use crate::proprietary::authorization::visibility::{self, SharedColumns};
@@ -23,15 +23,6 @@ use crate::services::explorer::ownership;
 #[laravel::query]
 pub struct IndexQuery {
     pub t: Option<String>,
-}
-
-#[laravel::query]
-pub struct ShowQuery {
-    pub per_page: Option<String>,
-    #[default]
-    pub filters: Vec<FilterQuery>,
-    pub sort_column: Option<String>,
-    pub sort_direction: Option<String>,
 }
 
 #[laravel::input]
@@ -177,25 +168,36 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Json<Value>> {
     authorize_view(&user, &workspace.id, &table).await?;
-    let query: ShowQuery = request.query().await?;
-    let per_page = per_page(query.per_page.as_deref());
+    let input = query_input(&request);
+    let per_page = per_page(&input);
 
     let mut errors = InvalidInput::new();
-    let filters = checked_filters(query.filters, &mut errors);
-    let sort_column = match sort_column_present(&request) {
-        true => query.sort_column,
-        false => Some("id".to_owned()),
+    let filters = query_filters(&input, &mut errors);
+    let sort_column = match input.get("sort_column") {
+        None => Some("id".to_owned()),
+        Some(Value::Null) => None,
+        Some(Value::String(column)) => {
+            if column.chars().count() > 128 {
+                errors.add(
+                    "sort_column",
+                    "The sort column field must not be greater than 128 characters.",
+                );
+            }
+            Some(column.clone())
+        }
+        Some(_) => {
+            errors.add("sort_column", "The sort column field must be a string.");
+            None
+        }
     };
-    if sort_column.as_ref().is_some_and(|column| column.chars().count() > 128) {
-        errors.add(
-            "sort_column",
-            "The sort column field must not be greater than 128 characters.",
-        );
-    }
-    let sort_direction = query.sort_direction.unwrap_or_else(|| "asc".to_owned());
-    if !matches!(sort_direction.as_str(), "asc" | "desc") {
-        errors.add("sort_direction", "The selected sort direction is invalid.");
-    }
+    let sort_direction = match input.get("sort_direction") {
+        None | Some(Value::Null) => "asc".to_owned(),
+        Some(Value::String(direction)) if matches!(direction.as_str(), "asc" | "desc") => direction.clone(),
+        Some(_) => {
+            errors.add("sort_direction", "The selected sort direction is invalid.");
+            "asc".to_owned()
+        }
+    };
     if !errors.is_empty() {
         return Err(errors.into());
     }
@@ -483,14 +485,4 @@ async fn column_counts(tables: &[DataTable]) -> laravel::Result<HashMap<String, 
     }
 
     Ok(counts)
-}
-
-/// Whether the query string sends `sort_column`, even blank, which disables sorting.
-fn sort_column_present(request: &Request) -> bool {
-    request.uri().query().is_some_and(|query| {
-        query
-            .split('&')
-            .filter_map(|pair| pair.split('=').next())
-            .any(|key| urlencoding::decode(key).is_ok_and(|key| key == "sort_column"))
-    })
 }
