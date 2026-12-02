@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %}</title>
+</head>
+<body style="margin:0;background:#f4f7f6;color:#17211d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{% block preheader %}{% endblock %}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f6;">
+        <tr>
+            <td align="center" style="padding:44px 18px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;">
+                    <tr>
+                        <td align="center" style="padding:0 0 22px;color:#17211d;font-size:20px;font-weight:750;letter-spacing:-0.02em;text-align:center;">
+                            <img src="{{ logo_url }}" alt="" style="display:inline-block;max-width:120px;max-height:32px;width:auto;height:auto;margin-right:9px;vertical-align:middle;">
+                            <span style="display:inline-block;vertical-align:middle;">{{ branding.name }}</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding:38px;border:1px solid #dce5e1;border-radius:18px;background:#ffffff;">
+                            {% block content %}{% endblock %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding:20px 8px 0;color:#6c7a74;font-size:12px;line-height:1.6;text-align:center;">
+                            {% block footer %}This message was sent by {{ branding.name }}.{% endblock %}
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

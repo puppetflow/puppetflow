@@ -1,0 +1,29 @@
+{% extends "components.mail.layout" %}
+
+{% block title %}Workspace invitation{% endblock %}
+
+{% block preheader %}{{ inviter_name }} invited you to join {{ workspace_name }}.{% endblock %}
+
+{% block footer %}This invitation expires in 7 days. If you did not expect it, you can safely ignore this email.{% endblock %}
+
+{% block content %}
+    <h1 style="margin:0 0 12px;color:#17211d;font-size:27px;line-height:1.2;letter-spacing:-0.035em;">
+        Join {{ workspace_name }}
+    </h1>
+    <p style="margin:0 0 26px;color:#52615b;font-size:15px;line-height:1.65;">
+        <strong style="color:#17211d;">{{ inviter_name }}</strong> invited you to collaborate
+        in this workspace on {{ branding.name }}.
+    </p>
+    <table role="presentation" cellspacing="0" cellpadding="0" align="center" style="margin:0 auto 24px;">
+        <tr>
+            <td style="border-radius:10px;background:{{ branding.accent_color }};">
+                <a href="{{ accept_url }}" style="display:inline-block;padding:13px 21px;color:#ffffff;font-size:14px;font-weight:750;text-decoration:none;">
+                    Accept invitation
+                </a>
+            </td>
+        </tr>
+    </table>
+    <p style="margin:0;color:#6c7a74;font-size:12px;line-height:1.6;">
+        This link is intended only for {{ email }}.
+    </p>
+{% endblock %}

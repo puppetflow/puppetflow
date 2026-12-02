@@ -6,6 +6,7 @@ mod console;
 pub mod dto;
 pub mod enums;
 pub mod http;
+pub mod mail;
 pub mod models;
 pub mod policies;
 pub mod proprietary;
