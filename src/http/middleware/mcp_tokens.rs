@@ -7,7 +7,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::bearer_user;
-use crate::models::{McpAccessToken, User, Workspace, WorkspaceMcpSetting};
+use crate::models::{McpAccessToken, McpOauthConnection, User, Workspace, WorkspaceMcpSetting};
 use crate::proprietary::authorization::{is_instance_admin, workspace_is_expired};
 use crate::proprietary::services::feature_flags;
 use crate::services::auth::identity;
@@ -16,8 +16,13 @@ use crate::services::auth::identity;
 #[derive(Clone, Debug)]
 pub struct McpAccess {
     pub access_token: Option<McpAccessToken>,
+    pub oauth_connection: Option<McpOauthConnection>,
     pub workspace: Workspace,
     pub setting: WorkspaceMcpSetting,
+    /// `mcp.artifacts.download`, `mcp.oauth.artifacts.download` or `mcp.instance.artifacts.download`.
+    pub artifact_route_name: &'static str,
+    /// Where this endpoint's routes are mounted, such as `/api/mcp-server`.
+    pub server_path: String,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for McpAccess {
@@ -79,8 +84,11 @@ pub async fn authenticate_mcp_token(mut request: Request, next: Next) -> laravel
 
     request.extensions_mut().insert(McpAccess {
         access_token: Some(access_token),
+        oauth_connection: None,
         workspace,
         setting,
+        artifact_route_name: "mcp.artifacts.download",
+        server_path: "/api/mcp-server".to_owned(),
     });
 
     bearer_user::authenticate_as(user, request, next).await

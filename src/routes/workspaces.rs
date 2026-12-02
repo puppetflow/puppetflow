@@ -1,5 +1,6 @@
 use laravel::prelude::*;
 
+use crate::http::handlers::mcp::workspace as mcp;
 use crate::http::handlers::workspaces::{proxies, workspace};
 use crate::proprietary::http::handlers::workspaces::{private_libraries, teams};
 
@@ -12,14 +13,20 @@ pub fn web(route: &mut Router) {
     route.get("/workspace/members", workspace::members);
     route.get("/workspace/users-search", workspace::users_search);
     route.put("/workspace", workspace::update);
-    // PUT    /workspace/mcp                                           workspace.mcp.update                          Workspace\WorkspaceMcpController@update
-    // POST   /workspace/mcp/tokens                                    workspace.mcp.tokens.store                    Workspace\WorkspaceMcpController@storeToken
-    // DELETE /workspace/mcp/tokens/{token}                            workspace.mcp.tokens.revoke                   Workspace\WorkspaceMcpController@revokeToken
-    // POST   /workspace/mcp/oauth-clients                             workspace.mcp.oauthClients.store              Workspace\WorkspaceMcpController@storeOauthClient
-    // DELETE /workspace/mcp/oauth-clients/{client}                    workspace.mcp.oauthClients.revoke             Workspace\WorkspaceMcpController@revokeOauthClient
-    // DELETE /workspace/mcp/oauth-connections/{connection}            workspace.mcp.oauthConnections.revoke         Workspace\WorkspaceMcpController@revokeOauthConnection
-    // PUT    /workspace/mcp/flows/{flow}                              workspace.mcp.flows.update                    Workspace\WorkspaceMcpController@updateFlow
-    // PUT    /workspace/mcp/flows                                     workspace.mcp.flows.bulk                      Workspace\WorkspaceMcpController@bulkUpdateFlows
+    route.put("/workspace/mcp", mcp::update);
+    route.post("/workspace/mcp/tokens", mcp::store_token);
+    route.delete("/workspace/mcp/tokens/{mcp_access_token}", mcp::revoke_token);
+    route.post("/workspace/mcp/oauth-clients", mcp::store_oauth_client);
+    route.delete(
+        "/workspace/mcp/oauth-clients/{mcp_oauth_client}",
+        mcp::revoke_oauth_client,
+    );
+    route.delete(
+        "/workspace/mcp/oauth-connections/{mcp_oauth_connection}",
+        mcp::revoke_oauth_connection,
+    );
+    route.put("/workspace/mcp/flows/{flow}", mcp::update_flow);
+    route.put("/workspace/mcp/flows", mcp::bulk_update_flows);
     route.post("/workspace/private-libraries", private_libraries::store);
     route.put(
         "/workspace/private-libraries/{private_library}",

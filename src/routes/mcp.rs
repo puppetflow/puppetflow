@@ -1,40 +1,88 @@
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-/// Outside the workspace group: OAuth discovery, client registration and the broker consent screen.
-/// Routes marked [authenticate] take `.middleware(crate::http::middleware::authenticate)`.
-pub fn public(_route: &mut Router) {
-    // GET    /.well-known/oauth-protected-resource/api/workspaces/{workspace}/mcp-server/http  mcp.oauth.protected-resource     Mcp\McpOAuthController@protectedResource
-    // GET    /.well-known/oauth-authorization-server/workspaces/{workspace}                   mcp.oauth.authorization-server   Mcp\McpOAuthController@authorizationServer
-    // POST   /oauth/register/{workspace}                     mcp.oauth.register                Mcp\McpOAuthController@register  [Throttle::per_minute(20)]
-    // GET    /.well-known/oauth-protected-resource/mcp       mcp.instance.protected-resource   Mcp\McpOAuthController@protectedResource
-    // GET    /.well-known/oauth-authorization-server         mcp.instance.authorization-server Mcp\McpOAuthController@authorizationServer
-    // POST   /oauth/register                                 mcp.instance.register             Mcp\McpOAuthController@register  [Throttle::per_minute(20)]
-    // POST   /oauth/authorize/workspace                      mcp.oauth.approve                 Mcp\McpOAuthController@approve  [authenticate, Throttle::per_minute(10)]
-    // GET    /mcp/broker/authorize                           mcp.broker.authorize              Mcp\McpBrokerController@showAuthorization  [Throttle::per_minute(30)]
-    // POST   /mcp/broker/authorize                           mcp.broker.approve                Mcp\McpBrokerController@approve  [authenticate, Throttle::per_minute(10)]
+use crate::http::handlers::mcp::{broker, credential, oauth, server};
+use crate::http::middleware::authenticate;
+
+/// Outside the workspace group: OAuth discovery, client registration, the Passport authorization
+/// server and the broker consent screen.
+pub fn public(route: &mut Router) {
+    route.get(
+        "/.well-known/oauth-protected-resource/api/workspaces/{workspace}/mcp-server/http",
+        oauth::workspace_protected_resource,
+    );
+    route.get(
+        "/.well-known/oauth-authorization-server/workspaces/{workspace}",
+        oauth::workspace_authorization_server,
+    );
+    route
+        .post("/oauth/register/{workspace}", oauth::workspace_register)
+        .middleware(Throttle::per_minute(20));
+    route.get("/.well-known/oauth-protected-resource/mcp", oauth::protected_resource);
+    route.get("/.well-known/oauth-authorization-server", oauth::authorization_server);
+    route
+        .post("/oauth/register", oauth::register)
+        .middleware(Throttle::per_minute(20));
+    route
+        .post("/oauth/authorize/workspace", oauth::approve)
+        .middleware(authenticate)
+        .middleware(Throttle::per_minute(10));
+
+    route.get("/oauth/authorize", oauth::authorize);
+    route
+        .post("/oauth/authorize", oauth::approve_authorization)
+        .middleware(authenticate);
+    route
+        .delete("/oauth/authorize", oauth::deny_authorization)
+        .middleware(authenticate);
+    route
+        .post("/oauth/token", oauth::token)
+        .middleware(Throttle::per_minute(60))
+        .without_middleware::<PreventRequestForgery>();
+
+    route
+        .get("/mcp/broker/authorize", broker::show_authorization)
+        .middleware(Throttle::per_minute(30));
+    route
+        .post("/mcp/broker/authorize", broker::approve)
+        .middleware(authenticate)
+        .middleware(Throttle::per_minute(10));
 }
 
-pub fn web(_route: &mut Router) {
-    // GET    /mcp-credentials/from-variable                  mcp-credentials.from-variable         Mcp\McpCredentialController@showFromVariable
-    // PUT    /mcp-credentials/from-variable/{variable}       mcp-credentials.update-from-variable  Mcp\McpCredentialController@updateFromVariable
-    // POST   /mcp-credentials                                mcp-credentials.store                 Mcp\McpCredentialController@store
-    // POST   /mcp-tools/discover                             mcp-tools.discover                    Mcp\McpCredentialController@discoverTools
-    // POST   /mcp-credentials/{mcpCredential}/oauth          mcp-credentials.oauth.begin           Mcp\McpCredentialController@beginOAuth
-    // POST   /mcp-oauth/authorize                            mcp-oauth.authorize                   Mcp\McpCredentialController@beginOAuthFromVariable
-    // GET    /mcp-credentials/oauth/callback                 mcp-credentials.oauth.callback        Mcp\McpCredentialController@completeOAuth
+pub fn web(route: &mut Router) {
+    route.get("/mcp-credentials/from-variable", credential::show_from_variable);
+    route.put(
+        "/mcp-credentials/from-variable/{user_variable}",
+        credential::update_from_variable,
+    );
+    route.post("/mcp-credentials", credential::store);
+    route.post("/mcp-tools/discover", credential::discover_tools);
+    route.post("/mcp-credentials/{mcp_credential}/oauth", credential::begin_oauth);
+    route.post("/mcp-oauth/authorize", credential::begin_oauth_from_variable);
+    route.get("/mcp-credentials/oauth/callback", credential::complete_oauth);
 }
 
 /// Under `/api`, unauthenticated.
-pub fn api(_route: &mut Router) {
-    // POST   /mcp/broker/token                               mcp.broker.token                  Mcp\McpBrokerController@token  [Throttle::per_minute(20)]
-    // POST   /mcp-server/broker/revoke                       mcp.broker.revoke                 Mcp\McpBrokerController@revoke  [Throttle::per_minute(30)]
+pub fn api(route: &mut Router) {
+    route
+        .post("/mcp/broker/token", broker::token)
+        .middleware(Throttle::per_minute(20));
+    route
+        .post("/mcp-server/broker/revoke", broker::revoke)
+        .middleware(Throttle::per_minute(30));
 }
 
-/// Mounted three times: `/api/mcp-server` (MCP access token, names `mcp.*`), `/api/workspaces/{workspace}/mcp-server`
-/// (OAuth, names `mcp.oauth.*`) and `/mcp` (instance OAuth). Handlers read `McpAccess` for the token's workspace.
-pub fn server(_route: &mut Router) {
-    // POST   /http                                               mcp.http                        Mcp\McpServerController (invokable)
-    // GET    /flows/{id}/runs/{run}/artifacts/{type}/{*filename} mcp.artifacts.download          Mcp\McpServerController@downloadArtifact
-    // GET    /flows/{id}/runs/{run}/recording                    mcp.recording                   Mcp\McpServerController@downloadRecording
-    // GET    /flows/{id}/runs/{run}/recording/lastshot           mcp.recording.lastshot          Mcp\McpServerController@downloadRecordingLastshot
+/// Mounted three times: `/api/mcp-server` (MCP access token), `/api/workspaces/{workspace}/mcp-server`
+/// (OAuth) and `/mcp` (instance OAuth). Handlers read `McpAccess` for the token's workspace.
+pub fn server(route: &mut Router) {
+    route.post("/http", server::handle);
+    route.get(
+        "/flows/{id}/runs/{flow_run}/artifacts/{type}/{*filename}",
+        server::download_artifact,
+    );
+    route.get("/flows/{id}/runs/{flow_run}/recording", server::download_recording);
+    route.get(
+        "/flows/{id}/runs/{flow_run}/recording/lastshot",
+        server::download_recording_lastshot,
+    );
 }
