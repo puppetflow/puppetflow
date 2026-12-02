@@ -1,85 +1,118 @@
 use laravel::prelude::*;
 
+use crate::http::handlers::public_api::{
+    data_table_columns, data_table_rows, data_tables, flow_search, flow_versions, flows, media_assets, media_folders,
+    runs, teams, users, workspace_members, workspaces,
+};
+
 pub fn web(route: &mut Router) {
     route.get("/api/docs", crate::http::handlers::api_docs::ui);
     route.get("/api/docs/openapi.json", crate::http::handlers::api_docs::spec);
 }
 
 /// Under `/api/v1`, authenticated by API key (`Auth<User>` / `Authenticated<User>` work as usual).
-pub fn api(_route: &mut Router) {
-    // GET    /flows/search                                         api.v1.flows.search                          Api\FlowSearchApiController@flows
-    // GET    /users                                                api.v1.users.index                           Api\UserApiController@index
-    // POST   /users                                                api.v1.users.store                           Api\UserApiController@store
-    // GET    /users/{user}                                         api.v1.users.show                            Api\UserApiController@show
-    // PUT|PATCH /users/{user}                                      api.v1.users.update                          Api\UserApiController@update
-    // POST   /users/{user}/login-link                              api.v1.users.login-link                      Api\UserApiController@loginLink
-    // GET    /workspaces                                           api.v1.workspaces.index                      Api\WorkspaceApiController@index
-    // POST   /workspaces                                           api.v1.workspaces.store                      Api\WorkspaceApiController@store
-    // GET    /workspaces/{workspace}                               api.v1.workspaces.show                       Api\WorkspaceApiController@show
-    // PUT|PATCH /workspaces/{workspace}                            api.v1.workspaces.update                     Api\WorkspaceApiController@update
-    // GET    /workspaces/{workspace}/teams                         api.v1.workspaces.teams.index                Api\TeamApiController@index
-    // POST   /workspaces/{workspace}/teams                         api.v1.workspaces.teams.store                Api\TeamApiController@store
-    // GET    /workspaces/{workspace}/members                       api.v1.workspaces.members.index              Api\WorkspaceMemberApiController@index
-    // POST   /workspaces/{workspace}/members                       api.v1.workspaces.members.store              Api\WorkspaceMemberApiController@store
-    // GET    /workspaces/{workspace}/members/{member}              api.v1.workspaces.members.show               Api\WorkspaceMemberApiController@show
-    // PUT|PATCH /workspaces/{workspace}/members/{member}           api.v1.workspaces.members.update             Api\WorkspaceMemberApiController@update
-    // DELETE /workspaces/{workspace}/members/{member}              api.v1.workspaces.members.destroy            Api\WorkspaceMemberApiController@destroy
-    // GET    /teams/{team}                                         api.v1.teams.show                            Api\TeamApiController@show
-    // PUT|PATCH /teams/{team}                                      api.v1.teams.update                          Api\TeamApiController@update
-    // POST   /teams/{team}/members                                 api.v1.teams.members.add                     Api\TeamApiController@addMembers
-    // PUT    /teams/{team}/members                                 api.v1.teams.members.replace                 Api\TeamApiController@replaceMembers
-    // PUT    /workspaces/{workspace}/members/{member}/teams        api.v1.workspaces.members.teams.replace      Api\TeamApiController@setMemberTeams
-    // GET    /workspaces/{workspace}/data-tables                   api.v1.workspaces.data-tables.index          Api\DataTableApiController@index
-    // POST   /workspaces/{workspace}/data-tables                   api.v1.workspaces.data-tables.store          Api\DataTableApiController@store
-    // GET    /data-tables/{dataTable}                              api.v1.data-tables.show                      Api\DataTableApiController@show
-    // PUT|PATCH /data-tables/{dataTable}                           api.v1.data-tables.update                    Api\DataTableApiController@update
-    // DELETE /data-tables/{dataTable}                              api.v1.data-tables.destroy                   Api\DataTableApiController@destroy
-    // GET    /data-tables/{dataTable}/columns                      api.v1.data-tables.columns.index             Api\DataTableColumnApiController@index
-    // POST   /data-tables/{dataTable}/columns                      api.v1.data-tables.columns.store             Api\DataTableColumnApiController@store
-    // PUT    /data-tables/{dataTable}/columns/reorder              api.v1.data-tables.columns.reorder           Api\DataTableColumnApiController@reorder
-    // GET    /data-tables/{dataTable}/columns/{column}             api.v1.data-tables.columns.show              Api\DataTableColumnApiController@show
-    // PUT|PATCH /data-tables/{dataTable}/columns/{column}          api.v1.data-tables.columns.update            Api\DataTableColumnApiController@update
-    // DELETE /data-tables/{dataTable}/columns/{column}             api.v1.data-tables.columns.destroy           Api\DataTableColumnApiController@destroy
-    // GET    /data-tables/{dataTable}/rows                         api.v1.data-tables.rows.index                Api\DataTableRowApiController@index
-    // POST   /data-tables/{dataTable}/rows                         api.v1.data-tables.rows.store                Api\DataTableRowApiController@store
-    // PATCH  /data-tables/{dataTable}/rows                         api.v1.data-tables.rows.update-filtered      Api\DataTableRowApiController@updateFiltered
-    // DELETE /data-tables/{dataTable}/rows                         api.v1.data-tables.rows.destroy-filtered     Api\DataTableRowApiController@destroyFiltered
-    // POST   /data-tables/{dataTable}/rows/bulk                    api.v1.data-tables.rows.store-bulk           Api\DataTableRowApiController@storeBulk
-    // POST   /data-tables/{dataTable}/rows/upsert                  api.v1.data-tables.rows.upsert               Api\DataTableRowApiController@upsert
-    // GET    /data-tables/{dataTable}/rows/{row}                   api.v1.data-tables.rows.show                 Api\DataTableRowApiController@show
-    // PUT|PATCH /data-tables/{dataTable}/rows/{row}                api.v1.data-tables.rows.update               Api\DataTableRowApiController@update
-    // DELETE /data-tables/{dataTable}/rows/{row}                   api.v1.data-tables.rows.destroy              Api\DataTableRowApiController@destroy
-    // GET    /workspaces/{workspace}/media                         api.v1.workspaces.media.index                Api\MediaAssetApiController@index
-    // POST   /workspaces/{workspace}/media                         api.v1.workspaces.media.store                Api\MediaAssetApiController@store
-    // POST   /workspaces/{workspace}/media/batch-delete            api.v1.workspaces.media.destroy-batch        Api\MediaAssetApiController@destroyBatch
-    // GET    /workspaces/{workspace}/media-folders                 api.v1.workspaces.media-folders.index        Api\MediaFolderApiController@index
-    // POST   /workspaces/{workspace}/media-folders                 api.v1.workspaces.media-folders.store        Api\MediaFolderApiController@store
-    // GET    /media/{media}                                        api.v1.media.show                            Api\MediaAssetApiController@show
-    // PATCH  /media/{media}                                        api.v1.media.update                          Api\MediaAssetApiController@update
-    // DELETE /media/{media}                                        api.v1.media.destroy                         Api\MediaAssetApiController@destroy
-    // GET    /media/{media}/content                                api.v1.media.content                         Api\MediaAssetApiController@content
-    // PATCH  /media/{media}/content                                api.v1.media.content.update                  Api\MediaAssetApiController@updateContent
-    // GET    /media/{media}/download                               api.v1.media.download                        Api\MediaAssetApiController@download
-    // GET    /media/{media}/thumbnail                              api.v1.media.thumbnail                       Api\MediaAssetApiController@thumbnail
-    // GET    /media-folders/{folder}                               api.v1.media-folders.show                    Api\MediaFolderApiController@show
-    // PATCH  /media-folders/{folder}                               api.v1.media-folders.update                  Api\MediaFolderApiController@update
-    // DELETE /media-folders/{folder}                               api.v1.media-folders.destroy                 Api\MediaFolderApiController@destroy
-    // GET    /flows                                                api.v1.flows.index                           Api\FlowSearchApiController@flows
-    // GET    /folders                                              api.v1.folders.index                         Api\FlowSearchApiController@folders
-    // GET    /runs/search                                          api.v1.runs.search                           Api\FlowSearchApiController@searchRuns
-    // GET    /flows/{id}                                           api.v1.flows.show                            Api\FlowSearchApiController@show
-    // POST   /flows/{id}/trigger                                   api.v1.flows.trigger                         Api\FlowApiController@trigger
-    // GET    /flows/{id}/versions                                  api.v1.flows.versions.index                  Api\FlowVersionApiController@index
-    // GET    /flows/{id}/versions/{version}                        api.v1.flows.versions.show                   Api\FlowVersionApiController@show  (version: digits only, else 404)
-    // POST   /flows/{id}/versions/{version}/restore                api.v1.flows.versions.restore                Api\FlowVersionApiController@restore  (version: digits only, else 404)
-    // GET    /flows/{id}/runs                                      api.v1.flows.runs.index                      Api\RunApiController@index
-    // GET    /flows/{id}/runs/search                               api.v1.flows.runs.search                     Api\FlowSearchApiController@runs
-    // GET    /flows/{id}/runs/{run}                                api.v1.flows.runs.show                       Api\RunApiController@show
-    // GET    /flows/{id}/runs/{run}/result                         api.v1.flows.runs.result                     Api\RunApiController@result
-    // GET    /flows/{id}/runs/{run}/sniff-bodies/{captureId}       api.v1.flows.runs.sniff-body                 Api\RunApiController@sniffBody  (captureId: [a-f0-9]{32}, else 404)
-    // POST   /flows/{id}/runs/{run}/continue                       api.v1.flows.runs.continue                   Api\RunApiController@continueRun
-    // GET    /flows/{id}/runs/{run}/recording                      api.v1.flows.runs.recording                  Api\RunApiController@recording
-    // GET    /flows/{id}/runs/{run}/recording/lastshot             api.v1.flows.runs.recording.lastshot         Api\RunApiController@recordingLastshot
-    // GET    /flows/{id}/runs/{run}/artifacts/{type}               api.v1.flows.runs.artifacts                  Api\RunApiController@artifacts
-    // GET    /flows/{id}/runs/{run}/artifacts/{type}/{*filename}   api.v1.flows.runs.artifacts.download         Api\RunApiController@downloadArtifact
+pub fn api(route: &mut Router) {
+    route.get("/flows/search", flow_search::flows);
+
+    route.get("/users", users::index);
+    route.post("/users", users::store);
+    route.get("/users/{user}", users::show);
+    route.put("/users/{user}", users::update);
+    route.patch("/users/{user}", users::update);
+    route.post("/users/{user}/login-link", users::login_link);
+
+    route.get("/workspaces", workspaces::index);
+    route.post("/workspaces", workspaces::store);
+    route.get("/workspaces/{workspace}", workspaces::show);
+    route.put("/workspaces/{workspace}", workspaces::update);
+    route.patch("/workspaces/{workspace}", workspaces::update);
+    route.get("/workspaces/{workspace}/teams", teams::index);
+    route.post("/workspaces/{workspace}/teams", teams::store);
+    route.get("/workspaces/{workspace}/members", workspace_members::index);
+    route.post("/workspaces/{workspace}/members", workspace_members::store);
+    route.get("/workspaces/{workspace}/members/{member}", workspace_members::show);
+    route.put("/workspaces/{workspace}/members/{member}", workspace_members::update);
+    route.patch("/workspaces/{workspace}/members/{member}", workspace_members::update);
+    route.delete("/workspaces/{workspace}/members/{member}", workspace_members::destroy);
+    route.get("/teams/{team}", teams::show);
+    route.put("/teams/{team}", teams::update);
+    route.patch("/teams/{team}", teams::update);
+    route.post("/teams/{team}/members", teams::add_members);
+    route.put("/teams/{team}/members", teams::replace_members);
+    route.put(
+        "/workspaces/{workspace}/members/{member}/teams",
+        teams::set_member_teams,
+    );
+
+    route.get("/workspaces/{workspace}/data-tables", data_tables::index);
+    route.post("/workspaces/{workspace}/data-tables", data_tables::store);
+    route.get("/data-tables/{data_table}", data_tables::show);
+    route.put("/data-tables/{data_table}", data_tables::update);
+    route.patch("/data-tables/{data_table}", data_tables::update);
+    route.delete("/data-tables/{data_table}", data_tables::destroy);
+
+    route.get("/data-tables/{data_table}/columns", data_table_columns::index);
+    route.post("/data-tables/{data_table}/columns", data_table_columns::store);
+    route.put("/data-tables/{data_table}/columns/reorder", data_table_columns::reorder);
+    route.get("/data-tables/{data_table}/columns/{column}", data_table_columns::show);
+    route.put("/data-tables/{data_table}/columns/{column}", data_table_columns::update);
+    route.patch("/data-tables/{data_table}/columns/{column}", data_table_columns::update);
+    route.delete(
+        "/data-tables/{data_table}/columns/{column}",
+        data_table_columns::destroy,
+    );
+
+    route.get("/data-tables/{data_table}/rows", data_table_rows::index);
+    route.post("/data-tables/{data_table}/rows", data_table_rows::store);
+    route.patch("/data-tables/{data_table}/rows", data_table_rows::update_filtered);
+    route.delete("/data-tables/{data_table}/rows", data_table_rows::destroy_filtered);
+    route.post("/data-tables/{data_table}/rows/bulk", data_table_rows::store_bulk);
+    route.post("/data-tables/{data_table}/rows/upsert", data_table_rows::upsert);
+    route.get("/data-tables/{data_table}/rows/{row}", data_table_rows::show);
+    route.put("/data-tables/{data_table}/rows/{row}", data_table_rows::update);
+    route.patch("/data-tables/{data_table}/rows/{row}", data_table_rows::update);
+    route.delete("/data-tables/{data_table}/rows/{row}", data_table_rows::destroy);
+
+    route.get("/workspaces/{workspace}/media", media_assets::index);
+    route.post("/workspaces/{workspace}/media", media_assets::store);
+    route.post(
+        "/workspaces/{workspace}/media/batch-delete",
+        media_assets::destroy_batch,
+    );
+    route.get("/workspaces/{workspace}/media-folders", media_folders::index);
+    route.post("/workspaces/{workspace}/media-folders", media_folders::store);
+    route.get("/media/{media}", media_assets::show);
+    route.patch("/media/{media}", media_assets::update);
+    route.delete("/media/{media}", media_assets::destroy);
+    route.get("/media/{media}/content", media_assets::content);
+    route.patch("/media/{media}/content", media_assets::update_content);
+    route.get("/media/{media}/download", media_assets::download);
+    route.get("/media/{media}/thumbnail", media_assets::thumbnail);
+    route.get("/media-folders/{folder}", media_folders::show);
+    route.patch("/media-folders/{folder}", media_folders::update);
+    route.delete("/media-folders/{folder}", media_folders::destroy);
+
+    route.get("/flows", flow_search::flows);
+    route.get("/folders", flow_search::folders);
+    route.get("/runs/search", flow_search::search_runs);
+
+    route.get("/flows/{id}", flow_search::show);
+    route.post("/flows/{id}/trigger", flows::trigger);
+    route.get("/flows/{id}/versions", flow_versions::index);
+    route.get("/flows/{id}/versions/{version}", flow_versions::show);
+    route.post("/flows/{id}/versions/{version}/restore", flow_versions::restore);
+
+    route.get("/flows/{id}/runs", runs::index);
+    route.get("/flows/{id}/runs/search", flow_search::runs);
+    route.get("/flows/{id}/runs/{run}", runs::show);
+    route.get("/flows/{id}/runs/{run}/result", runs::result);
+    route.get("/flows/{id}/runs/{run}/sniff-bodies/{capture_id}", runs::sniff_body);
+    route.post("/flows/{id}/runs/{run}/continue", runs::continue_run);
+    route.get("/flows/{id}/runs/{run}/recording", runs::recording);
+    route.get("/flows/{id}/runs/{run}/recording/lastshot", runs::recording_lastshot);
+    route.get("/flows/{id}/runs/{run}/artifacts/{type}", runs::artifacts);
+    route.get(
+        "/flows/{id}/runs/{run}/artifacts/{type}/{*filename}",
+        runs::download_artifact,
+    );
 }
