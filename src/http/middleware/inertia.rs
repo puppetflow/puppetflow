@@ -130,7 +130,7 @@ async fn shared_auth(user: Option<User>, session: &Session) -> laravel::Result<V
             "can_create_workspace": user.can_create_workspace,
             "timezone": user.timezone,
             "explorer_view_mode": user.explorer_view_mode,
-            "onboarding_versions": user.onboarding_versions.clone().unwrap_or_else(|| json!([])),
+            "onboarding_versions": user.onboarding_versions.as_ref().cloned().unwrap_or_else(|| json!([])),
             "avatar_url": user.avatar_url()?,
             "icon_type": user.icon_type,
             "icon_value": user.icon_value,

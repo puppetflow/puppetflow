@@ -7,6 +7,7 @@ use crate::models::User;
 use crate::models::Workspace;
 use crate::models::WorkspaceProxy;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "flows")]
 pub struct Flow {
@@ -21,7 +22,8 @@ pub struct Flow {
     pub is_published: bool,
     #[default]
     pub visibility: String,
-    pub last_run_result: Option<serde_json::Value>,
+    #[default]
+    pub last_run_result: JsonText<Option<serde_json::Value>>,
     pub last_run_at: Option<Timestamp>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
@@ -31,11 +33,13 @@ pub struct Flow {
     pub max_retries: i16,
     #[default]
     pub include_raw_output: bool,
-    pub manual_input: Option<serde_json::Value>,
+    #[default]
+    pub manual_input: JsonText<Option<serde_json::Value>>,
     pub runs_retention_limit: Option<i32>,
     pub viewport_width: Option<i16>,
     pub viewport_height: Option<i16>,
-    pub default_inputs: Option<serde_json::Value>,
+    #[default]
+    pub default_inputs: JsonText<Option<serde_json::Value>>,
     #[default]
     pub export_artifacts_screenshots: bool,
     #[default]
@@ -72,7 +76,8 @@ pub struct Flow {
     pub library_imported_at: Option<Timestamp>,
     #[default]
     pub flow_type: String,
-    pub nodal_graph: Option<serde_json::Value>,
+    #[default]
+    pub nodal_graph: JsonText<Option<serde_json::Value>>,
     #[default]
     pub available_in_mcp: bool,
     pub content_updated_at: Option<Timestamp>,
@@ -83,17 +88,20 @@ pub struct Flow {
     #[serde(skip)]
     pub manual_run_production_mode: bool,
     #[serde(skip)]
-    pub manual_run_score_state: Option<serde_json::Value>,
+    #[default]
+    pub manual_run_score_state: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
     pub manual_run_score_updated_at: Option<Timestamp>,
     pub queue_index: Option<i32>,
     pub published_version_id: Option<i64>,
-    pub blueprint_input_definitions: Option<serde_json::Value>,
+    #[default]
+    pub blueprint_input_definitions: JsonText<Option<serde_json::Value>>,
     pub keyboard_speed: Option<i16>,
     #[default]
     pub proxy_mode: String,
     pub workspace_proxy_id: Option<i64>,
-    pub proxy_filter_rules: Option<serde_json::Value>,
+    #[default]
+    pub proxy_filter_rules: JsonText<Option<serde_json::Value>>,
     #[default]
     pub finally_enabled: bool,
     #[default]

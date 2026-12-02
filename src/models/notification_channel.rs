@@ -5,6 +5,7 @@ use crate::models::Integration;
 use crate::models::User;
 use crate::models::Workspace;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "notification_channels")]
 pub struct NotificationChannel {
@@ -14,7 +15,8 @@ pub struct NotificationChannel {
     pub name: String,
     pub provider: String,
     #[serde(skip)]
-    pub config: Option<serde_json::Value>,
+    #[default]
+    pub config: JsonText<Option<serde_json::Value>>,
     #[default]
     pub is_active: bool,
     #[default]

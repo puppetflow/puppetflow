@@ -202,7 +202,7 @@ pub async fn publish(flow: &mut Flow, user: &User) -> laravel::Result<FlowVersio
                 version: latest.map_or(1, |latest| latest + 1),
                 code: flow.code.clone(),
                 nodal_graph: if flow.flow_type == "nodal" {
-                    flow.nodal_graph.clone()
+                    flow.nodal_graph.as_ref().cloned()
                 } else {
                     None
                 },

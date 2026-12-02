@@ -9,6 +9,7 @@ use crate::proprietary::policies::SnippetPolicy;
 use crate::services::library::snippet_references::{self, Rewrites};
 use crate::services::snippet::{arguments, versions};
 use crate::support::ids;
+use crate::support::json_column::{self, JsonText};
 
 /// Who owns the snippets an import creates.
 pub struct Owner<'a> {
@@ -105,12 +106,15 @@ pub async fn import(schemas: &[Value], actor: &User, owner: &Owner<'_>) -> larav
         } else {
             None
         };
-        let content_changed = code != snippet.code || nodal_graph != snippet.nodal_graph;
-        let mut update = snippet.update();
-        if content_changed {
-            update = update.content_updated_at(Some(laravel::now().timestamp()));
-        }
-        update.code(code).nodal_graph(nodal_graph).await?;
+        let content_changed = code != snippet.code || nodal_graph != *snippet.nodal_graph;
+        json_column::update(&mut snippet, |snippet| {
+            if content_changed {
+                snippet.content_updated_at = Some(laravel::now().timestamp());
+            }
+            snippet.code = code;
+            snippet.nodal_graph = JsonText(nodal_graph);
+        })
+        .await?;
         versions::publish(&mut snippet, Some(&actor.id)).await?;
     }
 

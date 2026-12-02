@@ -54,7 +54,7 @@ pub async fn mark_running(run: &mut FlowRun) -> laravel::Result<()> {
 
     run.status = "running".to_owned();
     run.running_at = Some(running_at);
-    run.console_logs = Some(json!([]));
+    run.console_logs = Some(json!([])).into();
 
     Ok(())
 }

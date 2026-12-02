@@ -89,7 +89,7 @@ impl NotificationChannel {
     }
 
     pub fn config_value(&self, key: &str) -> Option<Value> {
-        match &self.config {
+        match self.config.as_ref() {
             Some(Value::Object(config)) => config.get(key).cloned(),
             _ => None,
         }

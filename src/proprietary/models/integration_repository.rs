@@ -4,6 +4,7 @@ use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
 use crate::models::Integration;
+use crate::support::json_column::JsonText;
 
 #[model(table = "integration_repositories")]
 pub struct IntegrationRepository {
@@ -15,7 +16,8 @@ pub struct IntegrationRepository {
     #[default]
     pub default_branch: String,
     pub url: Option<String>,
-    pub metadata: Option<serde_json::Value>,
+    #[default]
+    pub metadata: JsonText<Option<serde_json::Value>>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 

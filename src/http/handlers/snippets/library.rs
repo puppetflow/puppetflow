@@ -10,6 +10,7 @@ use crate::services::explorer::ownership;
 use crate::services::library::catalog::{self, LibraryChild};
 use crate::services::library::snippet_references;
 use crate::services::snippet::versions;
+use crate::support::json_column::{self, JsonText};
 
 use super::write::loaded;
 use super::{pages::snippet_json, publish::locked};
@@ -64,25 +65,26 @@ pub async fn update_library_source(
         let changed = args != current.args
             || code != current.code
             || item.snippet_type != current.snippet_type
-            || nodal_graph != current.nodal_graph;
+            || nodal_graph != *current.nodal_graph;
         let source_path = filled_or(&item.item.source_path, &current.library_source_path);
         let source_sha = filled_or(&item.item.source_sha, &current.library_source_sha);
         let source_url = filled_or(&item.item.source_url, &current.library_source_url);
 
-        let mut update = current
-            .update()
-            .args(args)
-            .code(code.clone())
-            .snippet_type(item.snippet_type.clone())
-            .nodal_graph(nodal_graph.clone())
-            .library_source_path(source_path)
-            .library_source_sha(source_sha)
-            .library_source_url(source_url)
-            .library_imported_at(laravel::now());
-        if changed {
-            update = update.content_updated_at(laravel::now());
-        }
-        update.await?;
+        json_column::update(&mut current, |current| {
+            let now = laravel::now().timestamp();
+            current.args = args;
+            current.code = code.clone();
+            current.snippet_type = item.snippet_type.clone();
+            current.nodal_graph = JsonText(nodal_graph.clone());
+            current.library_source_path = source_path;
+            current.library_source_sha = source_sha;
+            current.library_source_url = source_url;
+            current.library_imported_at = Some(now);
+            if changed {
+                current.content_updated_at = Some(now);
+            }
+        })
+        .await?;
         versions::publish(&mut current, Some(&user.id)).await?;
 
         Ok(current)

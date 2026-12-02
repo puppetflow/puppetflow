@@ -15,7 +15,7 @@ pub(crate) async fn find_flows_using_channels(
 ) -> laravel::Result<Vec<Value>> {
     let flows = Flow::query()
         .filter(Flow::workspace_id.eq(workspace_id))
-        .filter(Flow::code.is_not_null() | Flow::nodal_graph.is_not_null())
+        .filter(Flow::code.is_not_null() | Flow::nodal_graph.expr().is_not_null())
         .get()
         .await?;
 
@@ -30,7 +30,7 @@ pub(crate) async fn find_flows_using_channels(
             continue;
         }
 
-        let graph = match &flow.nodal_graph {
+        let graph = match flow.nodal_graph.as_ref() {
             Some(graph @ (Value::Object(_) | Value::Array(_))) => Some(graph),
             _ => None,
         };

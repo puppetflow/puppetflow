@@ -14,6 +14,7 @@ use crate::proprietary::policies::{FlowPolicy, FlowTriggerPolicy};
 use crate::rules::{AllowedScope, DistinctItem, ExistsUnderRoute, PhpArray, PhpBoolean, PhpString, php_bool};
 use crate::services::explorer::ownership;
 use crate::services::workspace::proxy_access;
+use crate::support::json_column::{self, JsonText};
 use crate::support::{coerce, ids};
 
 #[laravel::input]
@@ -182,40 +183,42 @@ pub async fn update(
         Sometimes::Missing => None,
     };
 
-    let mut update = trigger.update();
-    if let Sometimes::Present(label) = input.label {
-        update = update.label(label);
-    }
-    if let Sometimes::Present(group) = input.group {
-        update = update.group(group);
-    }
-    if let Sometimes::Present(input_template) = input.input_template {
-        update = update.input_template(input_template);
-    }
-    if let Sometimes::Present(config) = input.config {
-        update = update.config(config);
-    }
-    match proxy {
-        Some((proxy_mode, workspace_proxy_id)) => {
-            update = update.proxy_mode(proxy_mode).workspace_proxy_id(workspace_proxy_id);
+    json_column::update(&mut trigger, |trigger| {
+        if let Sometimes::Present(label) = input.label {
+            trigger.label = label;
         }
-        None => {
-            if let Sometimes::Present(workspace_proxy_id) = input.workspace_proxy_id {
-                update = update.workspace_proxy_id(workspace_proxy_id);
+        if let Sometimes::Present(group) = input.group {
+            trigger.group = group;
+        }
+        if let Sometimes::Present(input_template) = input.input_template {
+            trigger.input_template = JsonText(input_template);
+        }
+        if let Sometimes::Present(config) = input.config {
+            trigger.config = JsonText(config);
+        }
+        match proxy {
+            Some((proxy_mode, workspace_proxy_id)) => {
+                trigger.proxy_mode = proxy_mode;
+                trigger.workspace_proxy_id = workspace_proxy_id;
+            }
+            None => {
+                if let Sometimes::Present(workspace_proxy_id) = input.workspace_proxy_id {
+                    trigger.workspace_proxy_id = workspace_proxy_id;
+                }
             }
         }
-    }
-    if let Sometimes::Present(is_active) = &input.is_active {
-        update = update.is_active(php_bool(is_active));
-    }
-    if let Some(scope) = requested_scope {
-        update = update.scope(scope);
-    }
-    update = update.team_id(team_id);
-    if let Sometimes::Present(Some(_)) = input.user_id {
-        update = update.user_id(owner_id);
-    }
-    update.await?;
+        if let Sometimes::Present(is_active) = &input.is_active {
+            trigger.is_active = php_bool(is_active);
+        }
+        if let Some(scope) = requested_scope {
+            trigger.scope = scope;
+        }
+        trigger.team_id = team_id;
+        if let Sometimes::Present(Some(_)) = input.user_id {
+            trigger.user_id = owner_id;
+        }
+    })
+    .await?;
 
     Ok(back_with_success("Trigger updated."))
 }

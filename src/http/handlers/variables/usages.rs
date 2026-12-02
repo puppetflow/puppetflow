@@ -37,7 +37,11 @@ async fn find_usages(variable: &UserVariable, actor: &User) -> laravel::Result<V
     let mut flows = FlowUsages::default();
     let candidates = Flow::query()
         .filter(Flow::workspace_id.eq(workspace_id))
-        .filter(Flow::default_inputs.is_not_null() | Flow::code.is_not_null() | Flow::nodal_graph.is_not_null())
+        .filter(
+            Flow::default_inputs.expr().is_not_null()
+                | Flow::code.is_not_null()
+                | Flow::nodal_graph.expr().is_not_null(),
+        )
         .get()
         .await?;
     for flow in &candidates {
@@ -45,7 +49,7 @@ async fn find_usages(variable: &UserVariable, actor: &User) -> laravel::Result<V
             continue;
         }
 
-        let inputs = serde_json::to_string(&flow.default_inputs.clone().unwrap_or_else(|| json!([])))?;
+        let inputs = serde_json::to_string(&flow.default_inputs.as_ref().cloned().unwrap_or_else(|| json!([])))?;
         let mut types = Vec::new();
         if inputs.contains(&pattern) {
             types.push("default_input");
@@ -53,7 +57,7 @@ async fn find_usages(variable: &UserVariable, actor: &User) -> laravel::Result<V
         if matches_code(flow.code.as_deref().unwrap_or_default()) {
             types.push("code");
         }
-        let graph = match &flow.nodal_graph {
+        let graph = match flow.nodal_graph.as_ref() {
             Some(graph @ (Value::Object(_) | Value::Array(_))) => serde_json::to_string(graph)?,
             _ => String::new(),
         };
@@ -74,7 +78,7 @@ async fn find_usages(variable: &UserVariable, actor: &User) -> laravel::Result<V
         triggers = triggers.filter(FlowTrigger::user_id.eq(&variable.user_id));
     }
     for trigger in triggers.get().await? {
-        let template = serde_json::to_string(&trigger.input_template.clone().unwrap_or_else(|| json!([])))?;
+        let template = serde_json::to_string(&trigger.input_template.as_ref().cloned().unwrap_or_else(|| json!([])))?;
         if let Some(flow) = trigger.flow.try_loaded()
             && template.contains(&pattern)
             && actor.can(FlowPolicy::view, flow).await?
@@ -88,7 +92,7 @@ async fn find_usages(variable: &UserVariable, actor: &User) -> laravel::Result<V
         inputs = inputs.filter(FlowUserInput::user_id.eq(&variable.user_id));
     }
     for input in inputs.get().await? {
-        let encoded = match &input.input {
+        let encoded = match input.input.as_ref() {
             Some(Value::String(input)) => input.clone(),
             Some(input @ (Value::Object(_) | Value::Array(_))) => serde_json::to_string(input)?,
             _ => String::new(),

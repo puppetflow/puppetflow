@@ -48,14 +48,14 @@ pub async fn score_terminal_run(run: &FlowRun) -> laravel::Result<Option<Value>>
         return Ok(None);
     }
 
-    let existing_audit = run.manual_run_score_audit.clone().filter(Value::is_object);
+    let existing_audit = run.manual_run_score_audit.as_ref().cloned().filter(Value::is_object);
     if let Some(audit) = &existing_audit
         && audit.get("evaluated") == Some(&Value::Bool(true))
     {
         return Ok(Some(audit.clone()));
     }
 
-    let Some(mut flow) = Flow::query()
+    let Some(flow) = Flow::query()
         .filter(Flow::id.eq(&run.flow_id))
         .lock_for_update()
         .first()
@@ -101,7 +101,7 @@ pub async fn score_terminal_run(run: &FlowRun) -> laravel::Result<Option<Value>>
         "observed_runs": observed_runs + i64::from(started),
     });
 
-    update!(flow {
+    update!(Flow::query().filter(Flow::id.eq(&flow.id)) {
         manual_run_score: score_after as i16,
         manual_run_production_mode: production_mode_after,
         manual_run_score_state: Some(next_state),

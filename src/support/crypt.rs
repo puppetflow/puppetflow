@@ -5,12 +5,14 @@ use std::ops::Deref;
 use laravel::crypt;
 use laravel::db::{AnyRow, Decode, Nullable, Value};
 
+use crate::support::json::php_encode;
+
 /// An encrypted column that still reads rows written before encryption was introduced.
 ///
 /// A `String` decrypts as its text and a `serde_json::Value` as JSON. A value that doesn't decrypt
 /// is returned as stored, and a JSON value that doesn't decrypt falls back to the stored JSON, or
 /// to an empty object. With `ENVELOPE`, the ciphertext is itself stored as a JSON string, and
-/// stored JSON objects are read as plain values.
+/// stored JSON objects are read as plain values; such a column is written through `JsonText`.
 #[derive(Clone)]
 pub struct SafeEncrypted<T, const ENVELOPE: bool = false> {
     value: T,
@@ -41,7 +43,7 @@ impl SafePlain for String {
 
 impl SafePlain for serde_json::Value {
     fn to_plaintext(&self) -> laravel::Result<String> {
-        Ok(serde_json::to_string(self)?)
+        Ok(php_encode(self))
     }
 
     fn from_plaintext(plaintext: &str) -> Self {
@@ -66,7 +68,7 @@ impl<T: SafePlain, const ENVELOPE: bool> SafeEncrypted<T, ENVELOPE> {
     pub fn new(value: T) -> laravel::Result<Self> {
         let ciphertext = crypt::encrypt_string(&value.to_plaintext()?)?;
         let payload = if ENVELOPE {
-            serde_json::to_string(&ciphertext)?
+            php_encode(&serde_json::Value::String(ciphertext))
         } else {
             ciphertext
         };
@@ -101,6 +103,13 @@ impl<T: SafePlain, const ENVELOPE: bool> SafeEncrypted<T, ENVELOPE> {
     }
 }
 
+impl<T, const ENVELOPE: bool> SafeEncrypted<T, ENVELOPE> {
+    /// The stored text: the ciphertext, or with `ENVELOPE` the ciphertext as a JSON string.
+    pub fn payload(&self) -> &str {
+        &self.payload
+    }
+}
+
 impl<T, const ENVELOPE: bool> Deref for SafeEncrypted<T, ENVELOPE> {
     type Target = T;
 
@@ -120,7 +129,7 @@ impl<T: SafePlain, const ENVELOPE: bool> Decode for SafeEncrypted<T, ENVELOPE> {
         let stored = match String::decode(row, index) {
             Ok(stored) => stored,
             Err(error) if ENVELOPE => serde_json::Value::decode(row, index)
-                .map(|stored| stored.to_string())
+                .map(|stored| php_encode(&stored))
                 .map_err(|_| error)?,
             Err(error) => return Err(error),
         };
@@ -129,38 +138,22 @@ impl<T: SafePlain, const ENVELOPE: bool> Decode for SafeEncrypted<T, ENVELOPE> {
     }
 }
 
-impl<T, const ENVELOPE: bool> Nullable for SafeEncrypted<T, ENVELOPE> {
+impl<T> Nullable for SafeEncrypted<T, false> {
     fn null() -> Value<'static> {
-        if ENVELOPE { Value::Json(None) } else { Value::Text(None) }
+        Value::Text(None)
     }
 }
 
-impl<T, const ENVELOPE: bool> From<SafeEncrypted<T, ENVELOPE>> for Value<'_> {
-    fn from(value: SafeEncrypted<T, ENVELOPE>) -> Self {
-        if ENVELOPE {
-            return envelope_value(&value.payload);
-        }
-
+impl<T> From<SafeEncrypted<T, false>> for Value<'_> {
+    fn from(value: SafeEncrypted<T, false>) -> Self {
         Self::Text(Some(Cow::Owned(value.payload)))
     }
 }
 
-impl<'a, T, const ENVELOPE: bool> From<&'a SafeEncrypted<T, ENVELOPE>> for Value<'a> {
-    fn from(value: &'a SafeEncrypted<T, ENVELOPE>) -> Self {
-        if ENVELOPE {
-            return envelope_value(&value.payload);
-        }
-
+impl<'a, T> From<&'a SafeEncrypted<T, false>> for Value<'a> {
+    fn from(value: &'a SafeEncrypted<T, false>) -> Self {
         Self::Text(Some(Cow::Borrowed(&value.payload)))
     }
-}
-
-/// Bound as JSON so it fits both `json` columns and, through PostgreSQL's assignment cast, `text` ones.
-fn envelope_value(payload: &str) -> Value<'static> {
-    Value::json(
-        serde_json::from_str::<serde_json::Value>(payload)
-            .unwrap_or_else(|_| serde_json::Value::String(payload.to_owned())),
-    )
 }
 
 fn is_array_like(value: &serde_json::Value) -> bool {

@@ -5,6 +5,7 @@ use crate::models::Integration;
 use crate::models::User;
 use crate::models::Workspace;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "ai_models")]
 pub struct AiModel {
@@ -13,7 +14,7 @@ pub struct AiModel {
     pub user_id: String,
     pub ai_integration_id: String,
     pub ai_model_id: String,
-    pub capabilities: serde_json::Value,
+    pub capabilities: JsonText<serde_json::Value>,
     pub name: String,
     pub group: Option<String>,
     #[default]

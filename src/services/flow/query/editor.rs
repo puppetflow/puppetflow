@@ -15,6 +15,7 @@ use crate::services::flow::serialization::{self, flow_columns, id_name, insert_f
 use crate::services::library::catalog::{self, LibraryChild};
 use crate::services::library::input_schemas;
 use crate::services::workspace::managed_proxies;
+use crate::support::json_column::JsonText;
 
 const SIBLING_COLUMNS: [&str; 8] = [
     "id",
@@ -244,9 +245,9 @@ pub async fn library_state(flow: &mut Flow, user_id: Option<&str>, refresh: bool
             let definitions = serde_json::to_value(input_schemas::current_definitions(flow, item.as_ref()))?;
             db::table("flows")
                 .filter(col("id").eq(&flow.id))
-                .update(db::values! { blueprint_input_definitions: definitions.clone() })
+                .update(db::values! { blueprint_input_definitions: JsonText(definitions.clone()) })
                 .await?;
-            flow.blueprint_input_definitions = Some(definitions);
+            flow.blueprint_input_definitions = Some(definitions).into();
         }
     }
 

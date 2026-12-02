@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use laravel::db;
 use laravel::http::client;
 use laravel::model::update;
 use laravel::prelude::*;
@@ -28,6 +29,7 @@ use crate::services::library::{external_client, input_schemas, snippet_reference
 use crate::services::snippet;
 use crate::services::storage::filesystem::{self, StorageDisk};
 use crate::support::coerce;
+use crate::support::json_column::JsonText;
 
 const CACHE_DIR: &str = "library-cache";
 
@@ -293,14 +295,15 @@ async fn refresh_from_github(library: &mut PrivateLibrary) -> laravel::Result<()
     let manifest_branch = manifest.branch.clone().unwrap_or(branch);
     let manifest = serde_json::to_value(&manifest)?;
 
-    update!(library {
-        repo: Some(repo),
-        branch: manifest_branch,
-        manifest: Some(manifest),
-        cached_at: Some(laravel::now().timestamp()),
-        last_error: None,
-    })
-    .await?;
+    library
+        .update_values(db::values! {
+            repo: Some(repo),
+            branch: manifest_branch,
+            manifest: JsonText(Some(manifest)),
+            cached_at: Some(laravel::now().timestamp()),
+            last_error: None::<String>,
+        })
+        .await?;
 
     Ok(())
 }
@@ -412,7 +415,7 @@ async fn private_items(
     };
     let libraries = PrivateLibrary::query()
         .filter(PrivateLibrary::stale.eq(false))
-        .filter(PrivateLibrary::manifest.is_not_null())
+        .filter(PrivateLibrary::manifest.expr().is_not_null())
         .filter(visible)
         .get()
         .await?;

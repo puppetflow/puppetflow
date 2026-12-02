@@ -6,6 +6,7 @@ use crate::models::Flow;
 use crate::models::FlowTrigger;
 use crate::models::FlowVersion;
 use crate::support::crypt::SafeEncrypted;
+use crate::support::json_column::JsonText;
 
 #[model(table = "flow_runs")]
 pub struct FlowRun {
@@ -16,11 +17,14 @@ pub struct FlowRun {
     pub trigger_type: String,
     #[default]
     pub status: String,
-    pub input: Option<serde_json::Value>,
-    pub output: Option<serde_json::Value>,
+    #[default]
+    pub input: JsonText<Option<serde_json::Value>>,
+    #[default]
+    pub output: JsonText<Option<serde_json::Value>>,
     pub error_message: Option<String>,
     #[serde(skip)]
-    pub console_logs: Option<serde_json::Value>,
+    #[default]
+    pub console_logs: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
     pub code_snapshot: Option<String>,
     pub duration_ms: Option<i32>,
@@ -32,18 +36,24 @@ pub struct FlowRun {
     pub updated_at: Option<Timestamp>,
     #[default]
     pub has_recording: bool,
-    pub webhook_info: Option<serde_json::Value>,
+    #[default]
+    pub webhook_info: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
-    pub resolved_secrets: Option<SafeEncrypted<serde_json::Value, true>>,
+    #[default]
+    pub resolved_secrets: JsonText<Option<SafeEncrypted<serde_json::Value, true>>>,
     pub trigger_id: Option<String>,
-    pub action_results: Option<serde_json::Value>,
+    #[default]
+    pub action_results: JsonText<Option<serde_json::Value>>,
     pub legend: Option<String>,
-    pub meta: Option<serde_json::Value>,
+    #[default]
+    pub meta: JsonText<Option<serde_json::Value>>,
     pub running_at: Option<Timestamp>,
     #[serde(skip)]
-    pub action_logs: Option<serde_json::Value>,
+    #[default]
+    pub action_logs: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
-    pub internal_meta: Option<serde_json::Value>,
+    #[default]
+    pub internal_meta: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
     pub runtime_wait_id: Option<Uuid>,
     #[serde(skip)]
@@ -59,13 +69,15 @@ pub struct FlowRun {
     #[serde(skip)]
     pub is_production: bool,
     #[serde(skip)]
-    pub manual_run_score_audit: Option<serde_json::Value>,
+    #[default]
+    pub manual_run_score_audit: JsonText<Option<serde_json::Value>>,
     pub queue_index: Option<i32>,
     pub flow_version_id: Option<i64>,
     #[serde(skip)]
     pub runtime_validation_message: Option<String>,
     #[serde(skip)]
-    pub proxy_snapshot: Option<SafeEncrypted<serde_json::Value, true>>,
+    #[default]
+    pub proxy_snapshot: JsonText<Option<SafeEncrypted<serde_json::Value, true>>>,
     #[default]
     pub recording_size_bytes: i64,
     #[default]

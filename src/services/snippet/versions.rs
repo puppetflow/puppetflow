@@ -11,7 +11,7 @@ pub async fn publish(snippet: &mut Snippet, publisher_id: Option<&str>) -> larav
         .await?;
     let next_version = i32::try_from(latest.unwrap_or(0) + 1)?;
     let nodal_graph = if snippet.snippet_type == "nodal" {
-        snippet.nodal_graph.clone()
+        snippet.nodal_graph.as_ref().cloned()
     } else {
         None
     };

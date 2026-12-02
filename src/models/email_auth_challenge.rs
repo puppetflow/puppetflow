@@ -1,3 +1,4 @@
+use crate::support::json_column::JsonText;
 use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -7,7 +8,8 @@ pub struct EmailAuthChallenge {
     pub id: Uuid,
     pub email: String,
     pub intent: String,
-    pub context: Option<serde_json::Value>,
+    #[default]
+    pub context: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
     pub pin_hash: String,
     #[serde(skip)]

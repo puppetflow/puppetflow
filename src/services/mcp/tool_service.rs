@@ -633,7 +633,7 @@ fn normalize_in(registry: &McpTools, names: &[Value]) -> Vec<&'static str> {
 
 fn configured_in(registry: &McpTools, setting: &WorkspaceMcpSetting) -> Vec<&'static str> {
     let known = known_names(registry);
-    let mut configured: Vec<&str> = match &setting.enabled_tools {
+    let mut configured: Vec<&str> = match setting.enabled_tools.as_ref() {
         Some(Value::Array(names)) => normalize_in(registry, names),
         Some(Value::Object(names)) => normalize_in(registry, &names.values().cloned().collect::<Vec<_>>()),
         _ => listed_names(registry).collect(),

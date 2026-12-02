@@ -1,3 +1,4 @@
+use crate::support::json_column::JsonText;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
@@ -38,7 +39,8 @@ pub struct User {
     pub google_id: Option<String>,
     pub github_id: Option<String>,
     pub last_workspace_id: Option<String>,
-    pub onboarding_versions: Option<serde_json::Value>,
+    #[default]
+    pub onboarding_versions: JsonText<Option<serde_json::Value>>,
 }
 
 impl User {

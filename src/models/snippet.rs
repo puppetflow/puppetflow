@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use crate::models::SnippetVersion;
 use crate::models::User;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "snippets")]
 pub struct Snippet {
@@ -35,7 +36,8 @@ pub struct Snippet {
     pub stale: bool,
     #[default]
     pub snippet_type: String,
-    pub nodal_graph: Option<serde_json::Value>,
+    #[default]
+    pub nodal_graph: JsonText<Option<serde_json::Value>>,
     pub content_updated_at: Option<Timestamp>,
     pub published_version_id: Option<i64>,
 

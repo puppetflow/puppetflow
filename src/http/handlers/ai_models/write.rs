@@ -16,6 +16,7 @@ use crate::rules::{AllowedScope, PhpBoolean, PhpString, php_bool};
 use crate::services::ai;
 use crate::services::explorer::ownership;
 use crate::support::ids;
+use crate::support::json_column::{self, JsonText};
 
 use super::pages::ensure_workspace;
 use super::summary::BulkIds;
@@ -211,30 +212,30 @@ pub async fn update(
         }
     }
 
-    let mut update = ai_model.update();
-    if let Sometimes::Present(name) = input.name {
-        update = update.name(name);
-    }
-    if let Some(scope) = requested_scope {
-        update = update.scope(scope);
-    }
-    update = update.team_id(team_id);
-    if let Sometimes::Present(group) = input.group {
-        update = update.group(group.filter(|group| !group.is_empty()));
-    }
-    if let Sometimes::Present(Some(_)) = input.user_id {
-        update = update.user_id(owner_id);
-    }
-    if let Sometimes::Present(is_active) = input.is_active {
-        update = update.is_active(php_bool(&is_active));
-    }
-    if let Some((integration_id, model_id, capabilities)) = selection {
-        update = update
-            .ai_integration_id(integration_id)
-            .ai_model_id(model_id)
-            .capabilities(capabilities);
-    }
-    update.await?;
+    json_column::update(&mut ai_model, |ai_model| {
+        if let Sometimes::Present(name) = input.name {
+            ai_model.name = name;
+        }
+        if let Some(scope) = requested_scope {
+            ai_model.scope = scope;
+        }
+        ai_model.team_id = team_id;
+        if let Sometimes::Present(group) = input.group {
+            ai_model.group = group.filter(|group| !group.is_empty());
+        }
+        if let Sometimes::Present(Some(_)) = input.user_id {
+            ai_model.user_id = owner_id;
+        }
+        if let Sometimes::Present(is_active) = input.is_active {
+            ai_model.is_active = php_bool(&is_active);
+        }
+        if let Some((integration_id, model_id, capabilities)) = selection {
+            ai_model.ai_integration_id = integration_id;
+            ai_model.ai_model_id = model_id;
+            ai_model.capabilities = JsonText(capabilities);
+        }
+    })
+    .await?;
 
     Ok(Redirect::back().with_success("AI model updated."))
 }

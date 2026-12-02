@@ -4,7 +4,6 @@ use std::collections::{HashSet, VecDeque};
 
 use indexmap::IndexMap;
 use laravel::db;
-use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
@@ -20,6 +19,7 @@ use crate::services::library::snippet_references::{self, Rewrites};
 use crate::services::library::{appearance, catalog, external_client};
 use crate::services::workspace::rows;
 use crate::support::coerce;
+use crate::support::json_column::JsonText;
 
 /// What to install from a blueprint, and where.
 #[derive(Clone, Debug, Default)]
@@ -396,13 +396,14 @@ async fn import_flow(
     });
     let mut flow = persistence::create(attributes.as_object().expect("flow attributes are an object")).await?;
 
-    let current_inputs = flow.default_inputs.clone().filter(coerce::is_array);
+    let current_inputs = flow.default_inputs.as_ref().cloned().filter(coerce::is_array);
     let default_inputs = map_inputs(current_inputs.as_ref(), async |inputs| {
         input_resource_import::clear_unavailable(inputs, &flow, user, workspace).await
     })
     .await?;
-    if default_inputs != flow.default_inputs {
-        update!(flow { default_inputs }).await?;
+    if default_inputs != *flow.default_inputs {
+        flow.update_values(db::values! { default_inputs: JsonText(default_inputs) })
+            .await?;
     }
 
     let mut attributes = CREATED_FLOW_ATTRIBUTES.to_vec();

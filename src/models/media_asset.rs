@@ -6,6 +6,7 @@ use crate::models::StoredUpload;
 use crate::models::User;
 use crate::models::Workspace;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "media_assets")]
 pub struct MediaAsset {
@@ -19,7 +20,8 @@ pub struct MediaAsset {
     pub original_filename: String,
     pub description: Option<String>,
     pub alt_text: Option<String>,
-    pub tags: Option<serde_json::Value>,
+    #[default]
+    pub tags: JsonText<Option<serde_json::Value>>,
     #[default]
     pub visibility: String,
     pub created_at: Option<Timestamp>,

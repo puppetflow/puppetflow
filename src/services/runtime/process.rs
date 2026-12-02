@@ -81,7 +81,7 @@ pub async fn run(
                 .update()
                 .console_logs(Some(Value::Array(recorder.console_logs.clone())))
                 .await?;
-            recorder.run.console_logs = Some(Value::Array(recorder.console_logs.clone()));
+            recorder.run.console_logs = Some(Value::Array(recorder.console_logs.clone())).into();
             last_flush = now;
             last_flushed_count = recorder.console_logs.len();
         }

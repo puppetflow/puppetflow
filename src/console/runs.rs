@@ -111,7 +111,7 @@ pub async fn run_flow(
     let context = json!({ "flow_id": id, "enable_breakpoint": true });
     let mut input = Map::new();
     if let (Some(run), Some(run_id)) = (&run, &run_id) {
-        input = php_array(run.input.clone().unwrap_or(Value::Null));
+        input = php_array(run.input.as_ref().cloned().unwrap_or(Value::Null));
         input.insert("$context".to_owned(), context);
         console.info(format!("Loaded input from FlowRun #{run_id}"));
     } else {
@@ -333,7 +333,7 @@ async fn fire_if_due(trigger: &mut FlowTrigger, now: Timestamp, default_timezone
         &mut flow,
         &owner,
         DispatchOptions {
-            input: php_array(trigger.input_template.clone().unwrap_or(Value::Null)),
+            input: php_array(trigger.input_template.as_ref().cloned().unwrap_or(Value::Null)),
             trigger_type: "schedule".to_owned(),
             trigger_id: Some(trigger.id.clone()),
             ..DispatchOptions::default()

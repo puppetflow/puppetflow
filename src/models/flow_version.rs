@@ -3,6 +3,7 @@ use laravel::time::Timestamp;
 
 use crate::models::Flow;
 use crate::models::User;
+use crate::support::json_column::JsonText;
 
 #[model(table = "flow_versions")]
 pub struct FlowVersion {
@@ -10,7 +11,8 @@ pub struct FlowVersion {
     pub flow_id: String,
     pub version: i32,
     pub code: Option<String>,
-    pub nodal_graph: Option<serde_json::Value>,
+    #[default]
+    pub nodal_graph: JsonText<Option<serde_json::Value>>,
     #[default]
     pub flow_type: String,
     pub published_by: Option<String>,

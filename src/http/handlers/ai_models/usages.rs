@@ -36,7 +36,11 @@ pub(crate) async fn find_flows_using_ai_model(
 ) -> laravel::Result<Vec<Value>> {
     let flows = Flow::query()
         .filter(Flow::workspace_id.eq(workspace_id))
-        .filter(Flow::code.is_not_null() | Flow::nodal_graph.is_not_null() | Flow::default_inputs.is_not_null())
+        .filter(
+            Flow::code.is_not_null()
+                | Flow::nodal_graph.expr().is_not_null()
+                | Flow::default_inputs.expr().is_not_null(),
+        )
         .get()
         .await?;
     let literals = literal_patterns(id)?;

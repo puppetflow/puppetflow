@@ -10,184 +10,184 @@ use serde_json::{Map, Value};
 
 use crate::models::{Flow, FlowRun, FlowRunArtifact, FlowVersion};
 use crate::services::storage::{deletions, uploads};
-use crate::support::{datetime, ids, storage_path};
+use crate::support::{datetime, ids, json_column, storage_path};
 
 macro_rules! fill_flow {
-    ($builder:ident, $data:expr) => {{
+    ($set:ident, $data:expr) => {{
         let data: &Map<String, Value> = $data;
         if let Some(value) = data.get("name") {
-            $builder = $builder.name(text(value));
+            $set!(name, text(value));
         }
         if let Some(value) = data.get("description") {
-            $builder = $builder.description(optional_text(value));
+            $set!(description, optional_text(value));
         }
         if let Some(value) = data.get("readme") {
-            $builder = $builder.readme(optional_text(value));
+            $set!(readme, optional_text(value));
         }
         if let Some(value) = data.get("code") {
-            $builder = $builder.code(optional_text(value));
+            $set!(code, optional_text(value));
         }
         if let Some(value) = data.get("source_type") {
-            $builder = $builder.source_type(text(value));
+            $set!(source_type, text(value));
         }
         if let Some(value) = data.get("flow_type") {
-            $builder = $builder.flow_type(text(value));
+            $set!(flow_type, text(value));
         }
         if let Some(value) = data.get("nodal_graph") {
-            $builder = $builder.nodal_graph(json(value));
+            $set!(nodal_graph, json(value));
         }
         if let Some(value) = data.get("library_external_id") {
-            $builder = $builder.library_external_id(optional_i64(value));
+            $set!(library_external_id, optional_i64(value));
         }
         if let Some(value) = data.get("library_external_key") {
-            $builder = $builder.library_external_key(optional_text(value));
+            $set!(library_external_key, optional_text(value));
         }
         if let Some(value) = data.get("library_namespace") {
-            $builder = $builder.library_namespace(optional_text(value));
+            $set!(library_namespace, optional_text(value));
         }
         if let Some(value) = data.get("library_reference") {
-            $builder = $builder.library_reference(optional_text(value));
+            $set!(library_reference, optional_text(value));
         }
         if let Some(value) = data.get("library_source_path") {
-            $builder = $builder.library_source_path(optional_text(value));
+            $set!(library_source_path, optional_text(value));
         }
         if let Some(value) = data.get("library_source_sha") {
-            $builder = $builder.library_source_sha(optional_text(value));
+            $set!(library_source_sha, optional_text(value));
         }
         if let Some(value) = data.get("library_source_url") {
-            $builder = $builder.library_source_url(optional_text(value));
+            $set!(library_source_url, optional_text(value));
         }
         if let Some(value) = data.get("library_imported_at") {
-            $builder = $builder.library_imported_at(timestamp(value));
+            $set!(library_imported_at, timestamp(value));
         }
         if let Some(value) = data.get("manual_input") {
-            $builder = $builder.manual_input(json(value));
+            $set!(manual_input, json(value));
         }
         if let Some(value) = data.get("default_inputs") {
-            $builder = $builder.default_inputs(json(value));
+            $set!(default_inputs, json(value));
         }
         if let Some(value) = data.get("blueprint_input_definitions") {
-            $builder = $builder.blueprint_input_definitions(json(value));
+            $set!(blueprint_input_definitions, json(value));
         }
         if let Some(value) = data.get("workspace_id") {
-            $builder = $builder.workspace_id(text(value));
+            $set!(workspace_id, text(value));
         }
         if let Some(value) = data.get("folder_id") {
-            $builder = $builder.folder_id(optional_text(value));
+            $set!(folder_id, optional_text(value));
         }
         if let Some(value) = data.get("workspace_folder_id") {
-            $builder = $builder.workspace_folder_id(optional_text(value));
+            $set!(workspace_folder_id, optional_text(value));
         }
         if let Some(value) = data.get("team_id") {
-            $builder = $builder.team_id(optional_text(value));
+            $set!(team_id, optional_text(value));
         }
         if let Some(value) = data.get("owner_id") {
-            $builder = $builder.owner_id(text(value));
+            $set!(owner_id, text(value));
         }
         if let Some(value) = data.get("is_published") {
-            $builder = $builder.is_published(flag(value));
+            $set!(is_published, flag(value));
         }
         if let Some(value) = data.get("published_version_id") {
-            $builder = $builder.published_version_id(optional_i64(value));
+            $set!(published_version_id, optional_i64(value));
         }
         if let Some(value) = data.get("available_in_mcp") {
-            $builder = $builder.available_in_mcp(flag(value));
+            $set!(available_in_mcp, flag(value));
         }
         if let Some(value) = data.get("queue_index") {
-            $builder = $builder.queue_index(optional_i32(value));
+            $set!(queue_index, optional_i32(value));
         }
         if let Some(value) = data.get("proxy_mode") {
-            $builder = $builder.proxy_mode(text(value));
+            $set!(proxy_mode, text(value));
         }
         if let Some(value) = data.get("workspace_proxy_id") {
-            $builder = $builder.workspace_proxy_id(optional_i64(value));
+            $set!(workspace_proxy_id, optional_i64(value));
         }
         if let Some(value) = data.get("proxy_filter_rules") {
-            $builder = $builder.proxy_filter_rules(json(value));
+            $set!(proxy_filter_rules, json(value));
         }
         if let Some(value) = data.get("visibility") {
-            $builder = $builder.visibility(text(value));
+            $set!(visibility, text(value));
         }
         if let Some(value) = data.get("timeout_seconds") {
-            $builder = $builder.timeout_seconds(integer(value) as i32);
+            $set!(timeout_seconds, integer(value) as i32);
         }
         if let Some(value) = data.get("operator_seconds") {
-            $builder = $builder.operator_seconds(integer(value) as i32);
+            $set!(operator_seconds, integer(value) as i32);
         }
         if let Some(value) = data.get("max_retries") {
-            $builder = $builder.max_retries(integer(value) as i16);
+            $set!(max_retries, integer(value) as i16);
         }
         if let Some(value) = data.get("include_raw_output") {
-            $builder = $builder.include_raw_output(flag(value));
+            $set!(include_raw_output, flag(value));
         }
         if let Some(value) = data.get("include_input_in_output") {
-            $builder = $builder.include_input_in_output(flag(value));
+            $set!(include_input_in_output, flag(value));
         }
         if let Some(value) = data.get("include_context_in_output") {
-            $builder = $builder.include_context_in_output(flag(value));
+            $set!(include_context_in_output, flag(value));
         }
         if let Some(value) = data.get("always_success_response") {
-            $builder = $builder.always_success_response(flag(value));
+            $set!(always_success_response, flag(value));
         }
         if let Some(value) = data.get("export_artifacts_screenshots") {
-            $builder = $builder.export_artifacts_screenshots(flag(value));
+            $set!(export_artifacts_screenshots, flag(value));
         }
         if let Some(value) = data.get("export_artifacts_downloads") {
-            $builder = $builder.export_artifacts_downloads(flag(value));
+            $set!(export_artifacts_downloads, flag(value));
         }
         if let Some(value) = data.get("export_artifacts_recording") {
-            $builder = $builder.export_artifacts_recording(flag(value));
+            $set!(export_artifacts_recording, flag(value));
         }
         if let Some(value) = data.get("runs_retention_limit") {
-            $builder = $builder.runs_retention_limit(optional_i32(value));
+            $set!(runs_retention_limit, optional_i32(value));
         }
         if let Some(value) = data.get("viewport_width") {
-            $builder = $builder.viewport_width(optional_i16(value));
+            $set!(viewport_width, optional_i16(value));
         }
         if let Some(value) = data.get("viewport_height") {
-            $builder = $builder.viewport_height(optional_i16(value));
+            $set!(viewport_height, optional_i16(value));
         }
         if let Some(value) = data.get("keyboard_speed") {
-            $builder = $builder.keyboard_speed(optional_i16(value));
+            $set!(keyboard_speed, optional_i16(value));
         }
         if let Some(value) = data.get("user_agent") {
-            $builder = $builder.user_agent(optional_text(value));
+            $set!(user_agent, optional_text(value));
         }
         if let Some(value) = data.get("language") {
-            $builder = $builder.language(optional_text(value));
+            $set!(language, optional_text(value));
         }
         if let Some(value) = data.get("disable_web_security") {
-            $builder = $builder.disable_web_security(optional_flag(value));
+            $set!(disable_web_security, optional_flag(value));
         }
         if let Some(value) = data.get("click_markers_enabled") {
-            $builder = $builder.click_markers_enabled(optional_flag(value));
+            $set!(click_markers_enabled, optional_flag(value));
         }
         if let Some(value) = data.get("finally_enabled") {
-            $builder = $builder.finally_enabled(flag(value));
+            $set!(finally_enabled, flag(value));
         }
         if let Some(value) = data.get("last_run_result") {
-            $builder = $builder.last_run_result(json(value));
+            $set!(last_run_result, json(value));
         }
         if let Some(value) = data.get("last_run_at") {
-            $builder = $builder.last_run_at(timestamp(value));
+            $set!(last_run_at, timestamp(value));
         }
         if let Some(value) = data.get("icon_type") {
-            $builder = $builder.icon_type(text(value));
+            $set!(icon_type, text(value));
         }
         if let Some(value) = data.get("icon_value") {
-            $builder = $builder.icon_value(optional_text(value));
+            $set!(icon_value, optional_text(value));
         }
         if let Some(value) = data.get("icon_color") {
-            $builder = $builder.icon_color(optional_text(value));
+            $set!(icon_color, optional_text(value));
         }
         if let Some(value) = data.get("cover_color") {
-            $builder = $builder.cover_color(optional_text(value));
+            $set!(cover_color, optional_text(value));
         }
         if let Some(value) = data.get("icon_upload_path") {
-            $builder = $builder.icon_upload_path(optional_text(value));
+            $set!(icon_upload_path, optional_text(value));
         }
         if let Some(value) = data.get("content_updated_at") {
-            $builder = $builder.content_updated_at(timestamp(value));
+            $set!(content_updated_at, timestamp(value));
         }
     }};
 }
@@ -197,7 +197,12 @@ const CONTENT_COLUMNS: [&str; 3] = ["code", "nodal_graph", "flow_type"];
 /// Inserts a flow from its fillable attributes. Unknown keys are ignored.
 pub async fn create(data: &Map<String, Value>) -> laravel::Result<Flow> {
     let mut builder = Flow::create().id(ids::generate(Flow::ID_PREFIX));
-    fill_flow!(builder, data);
+    macro_rules! set {
+        ($field:ident, $value:expr) => {
+            builder = builder.$field($value)
+        };
+    }
+    fill_flow!(set, data);
     if data.get("content_updated_at").is_none_or(Value::is_null) {
         builder = builder.content_updated_at(laravel::now());
     }
@@ -216,7 +221,7 @@ pub async fn publish_initial_version(flow: &mut Flow, is_published: bool) -> lar
             version: 1,
             code: flow.code.clone(),
             nodal_graph: if flow.flow_type == "nodal" {
-                flow.nodal_graph.clone()
+                flow.nodal_graph.as_ref().cloned()
             } else {
                 None
             },
@@ -240,19 +245,23 @@ pub async fn update(flow: &mut Flow, data: &Map<String, Value>) -> laravel::Resu
     let content_changed = CONTENT_COLUMNS.iter().any(|column| {
         data.get(*column).is_some_and(|value| match *column {
             "code" => optional_text(value) != flow.code,
-            "nodal_graph" => json(value) != flow.nodal_graph,
+            "nodal_graph" => json(value) != *flow.nodal_graph,
             _ => text(value) != flow.flow_type,
         })
     });
 
-    let mut builder = flow.update();
-    fill_flow!(builder, data);
-    if content_changed && !data.contains_key("content_updated_at") {
-        builder = builder.content_updated_at(laravel::now());
-    }
-    builder.await?;
-
-    Ok(())
+    json_column::update(flow, |flow| {
+        macro_rules! set {
+            ($field:ident, $value:expr) => {
+                flow.$field = $value.into()
+            };
+        }
+        fill_flow!(set, data);
+        if content_changed && !data.contains_key("content_updated_at") {
+            flow.content_updated_at = Some(laravel::now().timestamp());
+        }
+    })
+    .await
 }
 
 /// Deletes a flow without active runs, then removes its run artifacts and uploads once the

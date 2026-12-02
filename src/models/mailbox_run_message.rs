@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use crate::models::FlowRun;
 use crate::models::MailboxEmail;
 use crate::models::MailboxWatcher;
+use crate::support::json_column::JsonText;
 
 #[model(table = "mailbox_run_messages")]
 pub struct MailboxRunMessage {
@@ -12,7 +13,7 @@ pub struct MailboxRunMessage {
     pub mailbox_email_id: Option<i64>,
     pub mailbox_watcher_id: Option<String>,
     pub watcher_name: String,
-    pub payload: serde_json::Value,
+    pub payload: JsonText<serde_json::Value>,
     #[default]
     pub status: String,
     #[default]

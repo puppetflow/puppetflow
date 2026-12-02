@@ -1,9 +1,11 @@
-use laravel::model::{create, update};
+use laravel::db;
+use laravel::model::create;
 
 use crate::dto::library::LibrarySnippetItem;
 use crate::models::Snippet;
 use crate::services::library::snippet_references::{self, Rewrites};
 use crate::services::snippet::versions;
+use crate::support::json_column::JsonText;
 use crate::support::{coerce, ids};
 
 /// Where an installed snippet lands, and who owns it.
@@ -86,18 +88,21 @@ pub async fn rewrite_and_publish(
     } else {
         None
     };
-    let content_updated_at = if code != snippet.code || nodal_graph != snippet.nodal_graph {
+    let content_updated_at = if code != snippet.code || nodal_graph != *snippet.nodal_graph {
         Some(laravel::now().timestamp())
     } else {
         snippet.content_updated_at
     };
 
-    update!(snippet {
-        code,
-        nodal_graph,
-        content_updated_at,
-    })
-    .await?;
+    if code != snippet.code || nodal_graph != *snippet.nodal_graph {
+        snippet
+            .update_values(db::values! {
+                code: code,
+                nodal_graph: JsonText(nodal_graph),
+                content_updated_at: content_updated_at,
+            })
+            .await?;
+    }
     versions::publish(snippet, Some(publisher_id)).await?;
 
     Ok(())

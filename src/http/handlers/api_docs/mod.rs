@@ -12,7 +12,7 @@ use crate::services::branding;
 use crate::support::coerce;
 
 pub async fn ui(Authenticated(user): Authenticated<User>) -> laravel::Result<View> {
-    let versions = user.onboarding_versions.unwrap_or_default();
+    let versions = user.onboarding_versions.into_inner().unwrap_or_default();
     let onboarding_version = version_of(&versions, "api.docs");
     let onboarding_disabled = version_of(&versions, "onboarding.disabled") >= 1;
     let brand_name = branding::current().await?.name;

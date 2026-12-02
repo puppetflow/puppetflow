@@ -49,6 +49,22 @@ pub fn php_roundtrip(value: Value) -> Value {
     }
 }
 
+/// A JSON value that serializes as [`php_roundtrip`] would leave it, without copying it.
+pub struct PhpArray<'a>(pub &'a Value);
+
+impl Serialize for PhpArray<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Array(items) => serializer.collect_seq(items.iter().map(PhpArray)),
+            Value::Object(map) if map.keys().enumerate().all(|(index, key)| *key == index.to_string()) => {
+                serializer.collect_seq(map.values().map(PhpArray))
+            }
+            Value::Object(map) => serializer.collect_map(map.iter().map(|(key, item)| (key, PhpArray(item)))),
+            scalar => scalar.serialize(serializer),
+        }
+    }
+}
+
 /// A JSON value that serializes empty objects as `[]`.
 pub struct Assoc<'a>(pub &'a Value);
 

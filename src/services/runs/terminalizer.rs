@@ -16,6 +16,7 @@ use crate::services::storage::finalizer::{self, RunArtifactSummary};
 use crate::services::storage::paths::RunPaths;
 use crate::services::storage::quota::InstanceStorageQuotaExceeded;
 use crate::support::coerce;
+use crate::support::json_column::JsonText;
 
 /// The columns a terminal update writes; `None` leaves a column untouched.
 #[derive(Clone, Debug, Default)]
@@ -47,13 +48,13 @@ impl TerminalAttributes {
             run.error_message = error_message.clone();
         }
         if let Some(output) = &self.output {
-            run.output = output.clone();
+            run.output = output.clone().into();
         }
         if let Some(console_logs) = &self.console_logs {
-            run.console_logs = Some(console_logs.clone());
+            run.console_logs = Some(console_logs.clone()).into();
         }
         if let Some(action_logs) = &self.action_logs {
-            run.action_logs = action_logs.clone();
+            run.action_logs = action_logs.clone().into();
         }
         if let Some(duration_ms) = self.duration_ms {
             run.duration_ms = duration_ms;
@@ -62,10 +63,10 @@ impl TerminalAttributes {
             run.legend = legend.clone();
         }
         if let Some(meta) = &self.meta {
-            run.meta = meta.clone();
+            run.meta = meta.clone().into();
         }
         if let Some(internal_meta) = &self.internal_meta {
-            run.internal_meta = internal_meta.clone();
+            run.internal_meta = internal_meta.clone().into();
         }
         if let Some(requested_at) = self.cancellation_requested_at {
             run.cancellation_requested_at = Some(requested_at);
@@ -284,7 +285,7 @@ pub async fn fail_queued_run(run: &mut FlowRun, error: Option<&laravel::Error>) 
         Err(error) if error.is::<InstanceStorageQuotaExceeded>() => stored_artifact_summary(run).await?,
         Err(error) => return Err(error),
     };
-    let mut console_logs = match &run.console_logs {
+    let mut console_logs = match run.console_logs.as_ref() {
         Some(Value::Array(logs)) => logs.clone(),
         Some(logs @ Value::Object(_)) => coerce::array_values(logs)
             .unwrap_or_default()
@@ -296,7 +297,7 @@ pub async fn fail_queued_run(run: &mut FlowRun, error: Option<&laravel::Error>) 
     console_logs.push(console_entry("error", &message));
     let action_logs = match sanitizer::extract_action_logs(run, false).await? {
         Some(logs) => Some(logs),
-        None => run.action_logs.clone(),
+        None => run.action_logs.as_ref().cloned(),
     };
 
     let mut attributes = TerminalAttributes::status("error");
@@ -405,7 +406,7 @@ pub async fn update_flow_summary(flow: &Flow, run: &FlowRun, result: Option<Valu
     match result {
         Some(result) => {
             query
-                .update(db::values! { last_run_result: result, last_run_at: now })
+                .update(db::values! { last_run_result: JsonText(result), last_run_at: now })
                 .await?
         }
         None => query.update(db::values! { last_run_at: now }).await?,

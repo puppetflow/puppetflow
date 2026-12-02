@@ -181,7 +181,7 @@ pub async fn claim(run: &FlowRun, watcher_name: &str) -> laravel::Result<Option<
             id: message.id,
             claim_token,
             lease_expires_at: iso8601(&lease_expires_at),
-            email: match message.payload {
+            email: match message.payload.into_inner() {
                 payload @ (Value::Object(_) | Value::Array(_)) => payload,
                 _ => Value::Array(Vec::new()),
             },

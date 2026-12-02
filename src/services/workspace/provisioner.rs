@@ -11,6 +11,7 @@ use crate::proprietary::services::feature_flags;
 use crate::services::auth::identity;
 use crate::services::workspace::authorizer::{self, WorkspaceAbility};
 use crate::services::workspace::{rows, store};
+use crate::support::json_column::JsonText;
 use crate::support::{ids, str};
 
 /// Creates a workspace owned by `owner`. `actor` must be allowed to create workspaces, and
@@ -224,7 +225,7 @@ async fn apply(workspace_id: &str, attributes: &Map<String, Value>) -> laravel::
             | "allow_trigger_advertising"
             | "flow_run_access_follows_visibility"
             | "require_two_factor" => values.set(column, value.as_bool()),
-            "default_flow_nodal_graph" => values.set(column, (!value.is_null()).then(|| value.clone())),
+            "default_flow_nodal_graph" => values.set(column, JsonText((!value.is_null()).then(|| value.clone()))),
             _ => values,
         };
     }

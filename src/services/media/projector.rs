@@ -87,7 +87,8 @@ pub async fn full_many(assets: &[MediaAsset], actor: &User) -> laravel::Result<V
                 "tags",
                 asset
                     .tags
-                    .clone()
+                    .as_ref()
+                    .cloned()
                     .filter(|tags| !tags.is_null())
                     .unwrap_or_else(|| json!([])),
             ),

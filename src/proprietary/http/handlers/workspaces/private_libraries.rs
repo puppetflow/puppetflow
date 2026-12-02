@@ -253,7 +253,7 @@ pub(crate) async fn serialize_all(libraries: &[PrivateLibrary], count_raw_items:
                     .and_then(Value::as_array)
                     .map_or(0, Vec::len)
             } else {
-                match &library.manifest {
+                match library.manifest.as_ref() {
                     Some(manifest) if manifest.is_object() || manifest.is_array() => {
                         LibraryManifest::from_array(manifest).items.len()
                     }

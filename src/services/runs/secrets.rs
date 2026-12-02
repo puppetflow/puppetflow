@@ -38,7 +38,7 @@ pub async fn replace(run: &mut FlowRun, secrets: Option<Vec<String>>) -> laravel
         .update()
         .resolved_secrets(encrypted.clone())
         .await?;
-    run.resolved_secrets = encrypted;
+    run.resolved_secrets = encrypted.into();
 
     Ok(())
 }

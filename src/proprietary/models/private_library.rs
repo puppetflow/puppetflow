@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 use crate::models::User;
 use crate::models::Workspace;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "private_libraries")]
 pub struct PrivateLibrary {
@@ -22,7 +23,8 @@ pub struct PrivateLibrary {
     pub repo: Option<String>,
     #[default]
     pub branch: String,
-    pub manifest: Option<serde_json::Value>,
+    #[default]
+    pub manifest: JsonText<Option<serde_json::Value>>,
     pub cached_at: Option<Timestamp>,
     pub last_error: Option<String>,
     pub created_at: Option<Timestamp>,

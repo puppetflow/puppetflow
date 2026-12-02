@@ -68,7 +68,10 @@ pub async fn handle(Params(token): Params<String>, request: axum::extract::Reque
     let webhook_info = json!({
         "incoming": {
             "source_ip": request.ip().to_string(),
-            "user_agent": request.header("user-agent"),
+            "user_agent": request
+                .headers()
+                .get("user-agent")
+                .map(|value| String::from_utf8_lossy(value.as_bytes())),
             "content_type": request.header("content-type"),
             "received_at": php_json::format(&Timestamp::now()),
         },

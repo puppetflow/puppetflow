@@ -170,7 +170,11 @@ pub async fn usages(
 
         let candidates = Flow::query()
             .filter(Flow::workspace_id.eq(&variable.workspace_id))
-            .filter(Flow::default_inputs.is_not_null() | Flow::code.is_not_null() | Flow::nodal_graph.is_not_null())
+            .filter(
+                Flow::default_inputs.expr().is_not_null()
+                    | Flow::code.is_not_null()
+                    | Flow::nodal_graph.expr().is_not_null(),
+            )
             .get()
             .await?;
         for flow in &candidates {
@@ -201,7 +205,7 @@ pub async fn usages(
             .get()
             .await?;
         for input in &inputs {
-            let encoded = match &input.input {
+            let encoded = match input.input.as_ref() {
                 Some(Value::String(input)) => input.clone(),
                 Some(input @ (Value::Object(_) | Value::Array(_))) => serde_json::to_string(input)?,
                 _ => String::new(),

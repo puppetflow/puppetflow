@@ -12,6 +12,7 @@ use crate::proprietary::services::integration::http::pinned;
 use crate::services::runs::serialization::redact_resolved_secrets;
 use crate::services::security::public_http_target_guard;
 use crate::support::json::format as iso_datetime;
+use crate::support::json_column::{self, JsonText};
 
 const FORBIDDEN_HEADERS: [&str; 5] = [
     "connection",
@@ -68,7 +69,7 @@ pub async fn dispatch_actions(flow: &Flow, run: &mut FlowRun) -> laravel::Result
     }
     if !results.is_empty() {
         let redacted = redact_resolved_secrets(run, Value::Array(results));
-        run.update().action_results(Some(redacted)).await?;
+        json_column::update(run, |run| run.action_results = JsonText(Some(redacted))).await?;
     }
 
     Ok(())
@@ -99,7 +100,7 @@ async fn execute_webhook(action: &FlowAction, flow: &Flow, run: &FlowRun) -> Map
         ]);
     };
 
-    let mut output = run.output.clone().unwrap_or(Value::Null);
+    let mut output = run.output.as_ref().cloned().unwrap_or(Value::Null);
     if let Some(Value::Object(mut artifacts)) = output.get("$artifacts").cloned() {
         let shown = |own: Option<bool>, flow_default: bool| own.unwrap_or(flow_default);
         if !shown(action.export_artifacts_screenshots, flow.export_artifacts_screenshots) {

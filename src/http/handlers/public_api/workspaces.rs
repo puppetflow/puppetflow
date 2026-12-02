@@ -186,7 +186,7 @@ fn blank_workspace() -> laravel::Result<Workspace> {
         max_retries_default: 0,
         max_retries_max: 0,
         default_flow_type: String::new(),
-        default_flow_nodal_graph: None,
+        default_flow_nodal_graph: None.into(),
         debug_log_object_depth: 0,
         debug_log_array_limit: 0,
         expires_at: None,

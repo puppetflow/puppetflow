@@ -5,9 +5,7 @@ use serde_json::{Map, Value};
 use crate::models::McpCredential;
 use crate::support::crypt::SafeEncrypted;
 
-/// MCP credential configs are stored with the ciphertext inside a JSON string, so they're read
-/// and written here rather than through the model's column.
-type Config = SafeEncrypted<Value, true>;
+type Config = SafeEncrypted<Value>;
 
 /// The credential's decrypted configuration as an object.
 pub async fn config(credential: &McpCredential) -> laravel::Result<Map<String, Value>> {

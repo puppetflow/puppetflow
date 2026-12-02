@@ -708,7 +708,7 @@ async fn serialize_asset(asset: &MediaAsset, context: &McpToolContext) -> larave
         "original_filename": asset.original_filename,
         "description": asset.description,
         "alt_text": asset.alt_text,
-        "tags": asset.tags.clone().filter(|tags| !tags.is_null()).unwrap_or_else(|| json!([])),
+        "tags": asset.tags.as_ref().cloned().filter(|tags| !tags.is_null()).unwrap_or_else(|| json!([])),
         "mime_type": mime,
         "size_bytes": upload.map(|upload| upload.size_bytes),
         "folder_id": asset.folder_id,

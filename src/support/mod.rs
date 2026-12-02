@@ -8,6 +8,7 @@ pub mod datetime;
 pub mod identity_email;
 pub mod ids;
 pub mod json;
+pub mod json_column;
 pub mod like;
 pub mod mime;
 pub mod php_input;

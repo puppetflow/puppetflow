@@ -20,6 +20,7 @@ use crate::rules::{AllowedScope, ExistsIn, PhpArray, PhpNullableString, PhpStrin
 use crate::services::explorer::ownership;
 use crate::services::notification;
 use crate::support::ids;
+use crate::support::json_column::{self, JsonText};
 
 use super::usages::find_flows_using_channels;
 
@@ -345,34 +346,34 @@ pub async fn update(CurrentContext { user, .. }: CurrentContext, request: Reques
         )
         .await?;
 
-        let mut update = channel.update();
-        if let Sometimes::Present(name) = &input.name {
-            update = update.name(name.clone());
-        }
-        if let Some(integration) = &integration {
-            update = update
-                .messenger_integration_id(Some(integration.id.clone()))
-                .provider(integration.provider.clone());
-        }
-        if let Sometimes::Present(config) = &input.config {
-            update = update.config(Some(Value::Object(config.clone())));
-        }
-        if let Sometimes::Present(is_active) = input.is_active {
-            update = update.is_active(is_active);
-        }
-        if let Sometimes::Present(scope) = &input.scope {
-            update = update.scope(scope.clone());
-        }
-        if let Sometimes::Present(team_id) = &input.team_id {
-            update = update.team_id(team_id.clone());
-        }
-        if let Sometimes::Present(group) = &input.group {
-            update = update.group(group.clone().filter(|group| !group.is_empty()));
-        }
-        if requested_owner.is_some() {
-            update = update.user_id(owner_id.clone());
-        }
-        update.await?;
+        json_column::update(&mut channel, |channel| {
+            if let Sometimes::Present(name) = &input.name {
+                channel.name = name.clone();
+            }
+            if let Some(integration) = &integration {
+                channel.messenger_integration_id = Some(integration.id.clone());
+                channel.provider = integration.provider.clone();
+            }
+            if let Sometimes::Present(config) = &input.config {
+                channel.config = JsonText(Some(Value::Object(config.clone())));
+            }
+            if let Sometimes::Present(is_active) = input.is_active {
+                channel.is_active = is_active;
+            }
+            if let Sometimes::Present(scope) = &input.scope {
+                channel.scope = scope.clone();
+            }
+            if let Sometimes::Present(team_id) = &input.team_id {
+                channel.team_id = team_id.clone();
+            }
+            if let Sometimes::Present(group) = &input.group {
+                channel.group = group.clone().filter(|group| !group.is_empty());
+            }
+            if requested_owner.is_some() {
+                channel.user_id = owner_id.clone();
+            }
+        })
+        .await?;
 
         Ok(())
     })

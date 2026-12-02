@@ -10,6 +10,7 @@ use crate::proprietary::policies::{MediaAssetPolicy, MediaFolderPolicy};
 use crate::proprietary::services::feature_flags;
 use crate::services::explorer::ownership;
 use crate::services::media::location::MediaLocation;
+use crate::support::json_column::{self, JsonText};
 
 const SCOPE_MISMATCH: &str = "Visibility must be changed when moving to a folder with a different scope.";
 const TEAM_REQUIRED: &str = "A team is required for team media.";
@@ -301,27 +302,27 @@ pub async fn place_asset(
     let current = &*asset;
     *asset = db::transaction_with_attempts(3, async |_| {
         let mut asset = current.clone();
-        let mut update = asset
-            .update()
-            .folder_id(target.folder_id.clone())
-            .user_id(&target.user_id)
-            .visibility(&target.visibility)
-            .team_id(target.team_id.clone());
-        if let Some(metadata) = metadata {
-            if let Some(name) = &metadata.name {
-                update = update.name(name);
+        json_column::update(&mut asset, |asset| {
+            asset.folder_id = target.folder_id.clone();
+            asset.user_id = target.user_id.clone();
+            asset.visibility = target.visibility.clone();
+            asset.team_id = target.team_id.clone();
+            if let Some(metadata) = metadata {
+                if let Some(name) = &metadata.name {
+                    asset.name = name.clone();
+                }
+                if let Some(description) = &metadata.description {
+                    asset.description = description.clone();
+                }
+                if let Some(alt_text) = &metadata.alt_text {
+                    asset.alt_text = alt_text.clone();
+                }
+                if let Some(tags) = &metadata.tags {
+                    asset.tags = JsonText(Some(Value::from(tags.clone())));
+                }
             }
-            if let Some(description) = &metadata.description {
-                update = update.description(description.clone());
-            }
-            if let Some(alt_text) = &metadata.alt_text {
-                update = update.alt_text(alt_text.clone());
-            }
-            if let Some(tags) = &metadata.tags {
-                update = update.tags(Some(Value::from(tags.clone())));
-            }
-        }
-        update.await?;
+        })
+        .await?;
 
         Ok(asset)
     })

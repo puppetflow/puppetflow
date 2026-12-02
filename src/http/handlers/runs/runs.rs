@@ -200,7 +200,7 @@ async fn show_live_progress(
 ) -> laravel::Result<Json<Value>> {
     authorize_run(user, flow, &run, workspace_id, RunAbility::View).await?;
 
-    let (count, remaining) = match &run.console_logs {
+    let (count, remaining) = match run.console_logs.as_ref() {
         Some(Value::Array(logs)) => {
             let skip = usize::try_from(after).unwrap_or(usize::MAX);
             let remaining: Vec<Value> = logs.iter().skip(skip).cloned().collect();
@@ -208,7 +208,7 @@ async fn show_live_progress(
         }
         _ => (0, None),
     };
-    run.console_logs = remaining;
+    run.console_logs = remaining.into();
 
     let mut array =
         serialization::client_array(&run, Projection::list(LIVE_PROGRESS_COLUMNS).visible(&["console_logs"]));
@@ -546,8 +546,10 @@ async fn remember_input(flow: &Flow, user: &User, input: &Map<String, Value>) ->
         .first()
         .await?;
     match existing {
-        Some(mut existing) => {
-            update!(existing { input }).await?;
+        Some(existing) => {
+            if input != *existing.input {
+                update!(FlowUserInput::query().filter(FlowUserInput::id.eq(existing.id)) { input }).await?;
+            }
         }
         None => {
             create!(FlowUserInput {

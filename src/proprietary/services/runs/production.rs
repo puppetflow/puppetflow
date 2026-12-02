@@ -108,7 +108,7 @@ pub async fn handle_locked_terminal_run(persisted: &FlowRun, mirror: Option<&mut
     match scoring::score_terminal_run(persisted).await {
         Ok(Some(audit)) => {
             if let Some(mirror) = mirror {
-                mirror.manual_run_score_audit = Some(audit);
+                mirror.manual_run_score_audit = Some(audit).into();
             }
         }
         Ok(None) => {}

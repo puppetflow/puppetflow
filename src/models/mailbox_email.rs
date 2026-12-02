@@ -2,6 +2,7 @@ use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
 use crate::models::Mailbox;
+use crate::support::json_column::JsonText;
 
 #[model(table = "mailbox_emails")]
 pub struct MailboxEmail {
@@ -12,7 +13,8 @@ pub struct MailboxEmail {
     pub to_address: String,
     pub subject: Option<String>,
     pub date: Option<Timestamp>,
-    pub headers: Option<serde_json::Value>,
+    #[default]
+    pub headers: JsonText<Option<serde_json::Value>>,
     pub text_body: Option<String>,
     pub html_body: Option<String>,
     #[default]

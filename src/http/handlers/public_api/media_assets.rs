@@ -500,7 +500,7 @@ async fn serialize_many(assets: &[MediaAsset], user: &User) -> laravel::Result<V
             "visibility": asset.visibility,
             "description": asset.description,
             "alt_text": asset.alt_text,
-            "tags": asset.tags.clone().filter(|tags| !tags.is_null()).unwrap_or_else(|| json!([])),
+            "tags": asset.tags.as_ref().cloned().filter(|tags| !tags.is_null()).unwrap_or_else(|| json!([])),
             "thumbnail_url": thumbnail_url,
             "download_url": laravel::url::to(&format!("/api/v1/media/{}/download", asset.id)),
             "can_manage": user.can(MediaAssetPolicy::update, asset).await?,

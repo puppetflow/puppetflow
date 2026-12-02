@@ -2,6 +2,7 @@ use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
 use crate::models::User;
+use crate::support::json_column::JsonText;
 
 #[model(table = "workspaces")]
 pub struct Workspace {
@@ -40,7 +41,8 @@ pub struct Workspace {
     pub max_retries_max: i16,
     #[default]
     pub default_flow_type: String,
-    pub default_flow_nodal_graph: Option<serde_json::Value>,
+    #[default]
+    pub default_flow_nodal_graph: JsonText<Option<serde_json::Value>>,
     #[default]
     pub debug_log_object_depth: i16,
     #[default]

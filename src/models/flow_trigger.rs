@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use crate::models::Flow;
 use crate::models::User;
 use crate::proprietary::models::WorkspaceTeam;
+use crate::support::json_column::JsonText;
 
 #[model(table = "flow_triggers")]
 pub struct FlowTrigger {
@@ -14,9 +15,11 @@ pub struct FlowTrigger {
     #[serde(rename = "type")]
     pub kind: String,
     pub label: String,
-    pub input_template: Option<serde_json::Value>,
+    #[default]
+    pub input_template: JsonText<Option<serde_json::Value>>,
     #[serde(skip)]
-    pub config: Option<serde_json::Value>,
+    #[default]
+    pub config: JsonText<Option<serde_json::Value>>,
     #[default]
     pub is_active: bool,
     #[default]

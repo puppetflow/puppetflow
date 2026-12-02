@@ -1,3 +1,4 @@
+use crate::support::json_column::JsonText;
 use laravel::model::model;
 use laravel::time::Timestamp;
 
@@ -9,7 +10,7 @@ pub struct StorageUploadReservation {
     pub disk: String,
     pub status: String,
     pub expected_bytes: i64,
-    pub payload: serde_json::Value,
+    pub payload: JsonText<serde_json::Value>,
     pub expires_at: Timestamp,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,

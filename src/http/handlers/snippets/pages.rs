@@ -200,7 +200,7 @@ pub async fn usages(
 
     let flows = Flow::query()
         .filter(Flow::workspace_id.eq(&snippet.workspace_id))
-        .filter(Flow::code.is_not_null() | Flow::nodal_graph.is_not_null())
+        .filter(Flow::code.is_not_null() | Flow::nodal_graph.expr().is_not_null())
         .with(Flow::published_version)
         .get()
         .await?;

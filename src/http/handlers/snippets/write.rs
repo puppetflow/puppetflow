@@ -17,6 +17,7 @@ use crate::services::explorer::ownership;
 use crate::services::snippet::{self, arguments, has_unpublished_changes, is_library_locked, versions};
 use crate::support::ids;
 use crate::support::json::with_leading_keys;
+use crate::support::json_column::{self, JsonText};
 
 use super::concurrency::{Concurrency, ensure_current};
 use super::pages::{published, snippet_json};
@@ -298,7 +299,7 @@ pub async fn update(
             ));
         }
         if let Some(locked_graph) = nodal_graph.take()
-            && locked_graph != snippet.nodal_graph
+            && locked_graph != *snippet.nodal_graph
         {
             return Err(laravel::abort_with(
                 423,
@@ -350,7 +351,7 @@ pub async fn update(
             || code.as_ref().is_some_and(|code| *code != locked.code)
             || nodal_graph
                 .as_ref()
-                .is_some_and(|nodal_graph| *nodal_graph != locked.nodal_graph)
+                .is_some_and(|nodal_graph| *nodal_graph != *locked.nodal_graph)
             || input.scope.present().is_some_and(|scope| *scope != locked.scope)
             || input
                 .team_id
@@ -362,41 +363,42 @@ pub async fn update(
                 .present()
                 .is_some_and(|is_active| *is_active != locked.is_active);
 
-        let mut update = locked.update();
-        if let Sometimes::Present(label) = &input.label {
-            update = update.label(label.clone());
-        }
-        if let Sometimes::Present(description) = &input.description {
-            update = update.description(description.clone());
-        }
-        if let Sometimes::Present(group) = &input.group {
-            update = update.group(group.clone());
-        }
-        if let Some(args) = &args {
-            update = update.args(args.clone());
-        }
-        if let Some(code) = &code {
-            update = update.code(code.clone());
-        }
-        if let Some(nodal_graph) = &nodal_graph {
-            update = update.nodal_graph(nodal_graph.clone());
-        }
-        if let Sometimes::Present(scope) = &input.scope {
-            update = update.scope(scope.clone());
-        }
-        if let Sometimes::Present(team_id) = &input.team_id {
-            update = update.team_id(team_id.clone());
-        }
-        if user_id_present {
-            update = update.user_id(Some(owner_id.clone()));
-        }
-        if let Sometimes::Present(is_active) = input.is_active {
-            update = update.is_active(is_active);
-        }
-        if changed {
-            update = update.content_updated_at(laravel::now());
-        }
-        update.await?;
+        json_column::update(&mut locked, |locked| {
+            if let Sometimes::Present(label) = &input.label {
+                locked.label = label.clone();
+            }
+            if let Sometimes::Present(description) = &input.description {
+                locked.description = description.clone();
+            }
+            if let Sometimes::Present(group) = &input.group {
+                locked.group = group.clone();
+            }
+            if let Some(args) = &args {
+                locked.args = args.clone();
+            }
+            if let Some(code) = &code {
+                locked.code = code.clone();
+            }
+            if let Some(nodal_graph) = &nodal_graph {
+                locked.nodal_graph = JsonText(nodal_graph.clone());
+            }
+            if let Sometimes::Present(scope) = &input.scope {
+                locked.scope = scope.clone();
+            }
+            if let Sometimes::Present(team_id) = &input.team_id {
+                locked.team_id = team_id.clone();
+            }
+            if user_id_present {
+                locked.user_id = Some(owner_id.clone());
+            }
+            if let Sometimes::Present(is_active) = input.is_active {
+                locked.is_active = is_active;
+            }
+            if changed {
+                locked.content_updated_at = Some(laravel::now().timestamp());
+            }
+        })
+        .await?;
 
         Ok(locked)
     })

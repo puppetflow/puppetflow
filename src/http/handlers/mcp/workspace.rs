@@ -12,6 +12,7 @@ use crate::proprietary::policies::{FlowPolicy, WorkspacePolicy};
 use crate::proprietary::services::feature_flags;
 use crate::rules::{DistinctItem, PhpBoolean, php_bool};
 use crate::services::mcp::{broker, oauth_client, tool_service};
+use crate::support::json_column::{self, JsonText};
 
 /// The schemes Laravel's `url` rule accepts without parameters.
 const LARAVEL_URL_SCHEMES: &[&str] = &[
@@ -415,16 +416,32 @@ pub async fn update(
     };
     let enabled_tools = tool_service::normalize_tool_names(&enabled_tools).await?;
 
-    let setting = WorkspaceMcpSetting::update_or_create(
-        WorkspaceMcpSetting::workspace_id.eq(&workspace.id),
-        create!(WorkspaceMcpSetting {
-            enabled: php_bool(&input.enabled),
-            include_unexposed_flow_previews: php_bool(&input.include_unexposed_flow_previews),
-            enabled_tools: Some(json!(enabled_tools)),
-            ..
-        }),
-    )
-    .await?;
+    let enabled = php_bool(&input.enabled);
+    let include_unexposed_flow_previews = php_bool(&input.include_unexposed_flow_previews);
+    let existing = WorkspaceMcpSetting::query()
+        .filter(WorkspaceMcpSetting::workspace_id.eq(&workspace.id))
+        .first()
+        .await?;
+    let setting = match existing {
+        Some(mut setting) => {
+            json_column::update(&mut setting, |setting| {
+                setting.enabled = enabled;
+                setting.include_unexposed_flow_previews = include_unexposed_flow_previews;
+                setting.enabled_tools = JsonText(Some(json!(enabled_tools)));
+            })
+            .await?;
+            setting
+        }
+        None => {
+            create!(WorkspaceMcpSetting {
+                workspace_id: &workspace.id,
+                enabled,
+                include_unexposed_flow_previews,
+                enabled_tools: Some(json!(enabled_tools)),
+            })
+            .await?
+        }
+    };
 
     Ok(Json(json!({
         "enabled": setting.enabled,

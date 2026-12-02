@@ -221,24 +221,27 @@ pub async fn update_onboarding(
     Valid(form): Valid<UpdateOnboarding>,
 ) -> laravel::Result<StatusCode> {
     db::transaction_with_attempts(3, async |_| {
-        let mut user = User::query()
+        let user = User::query()
             .filter(User::id.eq(&user.id))
             .lock_for_update()
             .first()
             .await?
             .or_abort(404)?;
 
-        let mut versions = match &user.onboarding_versions {
+        let mut versions = match user.onboarding_versions.as_ref() {
             Some(Value::Object(versions)) => versions.clone(),
             _ => Map::new(),
         };
         let previous = versions.get(&form.key).map_or(0, onboarding_version);
         versions.insert(form.key.clone(), json!(previous.max(form.version)));
 
-        update!(user {
-            onboarding_versions: Some(Value::Object(versions)),
-        })
-        .await?;
+        let versions = Some(Value::Object(versions));
+        if versions != *user.onboarding_versions {
+            update!(User::query().filter(User::id.eq(&user.id)) {
+                onboarding_versions: versions,
+            })
+            .await?;
+        }
 
         Ok(())
     })

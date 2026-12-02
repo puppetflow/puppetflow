@@ -220,8 +220,7 @@ pub async fn complete(reservation: &StorageUploadReservation, actor: &User) -> l
         }
         let mut payload = payload.clone();
         payload["media_ids"] = json!(assets.iter().map(|asset| asset.id.clone()).collect::<Vec<_>>());
-        let mut locked = locked;
-        update!(locked {
+        update!(StorageUploadReservation::query().filter(StorageUploadReservation::id.eq(&locked.id)) {
             status: STATUS_COMPLETED,
             payload,
         })

@@ -289,7 +289,7 @@ pub async fn get(
         .filter(FlowUserInput::user_id.eq(&user.id))
         .first()
         .await?
-        .and_then(|input| input.input)
+        .and_then(|input| input.input.into_inner())
         .unwrap_or(Value::Null);
 
     let trigger_groups = groups_of(&my_triggers_json);
@@ -369,7 +369,7 @@ fn trigger_json(trigger: &FlowTrigger, flow: &Flow, context: &AuthorizationConte
             &mut array,
             "input_template",
             "config",
-            trigger.config.clone().unwrap_or(Value::Null),
+            trigger.config.as_ref().cloned().unwrap_or(Value::Null),
         );
         crate::support::json::insert_after(&mut array, "is_public", "token", json!(trigger.token));
         array.insert(

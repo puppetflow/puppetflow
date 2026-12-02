@@ -22,6 +22,7 @@ use crate::services::library::install::SnippetDestination;
 use crate::services::library::{appearance, catalog, input_schemas, snippet_dependencies, snippet_references};
 use crate::services::storage::cookie;
 use crate::support::coerce;
+use crate::support::json_column::{self, JsonText};
 
 const STALE_DRAFT: &str = "This flow was updated by someone else. Refresh the latest version or force-save yours.";
 
@@ -79,7 +80,7 @@ pub async fn export_inputs(
     request: Request,
 ) -> laravel::Result<Json<Value>> {
     user.authorize(FlowPolicy::view, &flow).await?;
-    let inputs = match &flow.default_inputs {
+    let inputs = match flow.default_inputs.as_ref() {
         Some(inputs @ (Value::Object(_) | Value::Array(_))) => inputs.clone(),
         _ => Value::Array(Vec::new()),
     };
@@ -324,7 +325,7 @@ pub async fn save_input(
         .await?;
     match existing {
         Some(mut existing) => {
-            existing.update().input(value).await?;
+            json_column::update(&mut existing, |existing| existing.input = JsonText(value)).await?;
         }
         None => {
             create!(FlowUserInput {
@@ -366,7 +367,7 @@ pub async fn update_library(CurrentContext { user, .. }: CurrentContext, flow: F
     )
     .await?;
 
-    let current_inputs = match &flow.default_inputs {
+    let current_inputs = match flow.default_inputs.as_ref() {
         Some(inputs @ (Value::Object(_) | Value::Array(_))) => inputs.clone(),
         _ => Value::Array(Vec::new()),
     };
@@ -518,7 +519,7 @@ pub async fn create_version(flow: &Flow, publisher_id: Option<&str>) -> laravel:
         version: latest.map_or(1, |latest| latest + 1),
         code: flow.code.clone(),
         nodal_graph: if flow.flow_type == "nodal" {
-            flow.nodal_graph.clone()
+            flow.nodal_graph.as_ref().cloned()
         } else {
             None
         },

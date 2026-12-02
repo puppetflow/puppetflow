@@ -12,6 +12,7 @@ use crate::rules::{NodalGraphContext, nodal_catalog_entries, validate_nodal_grap
 use crate::services::flow::attributes::{self, Field};
 use crate::services::flow::{code_validator, nodal_compiler, persistence, resource_reference_validator};
 use crate::support::ids;
+use crate::support::json_column::{self, JsonText};
 
 use super::{arguments, is_library_locked, versions};
 
@@ -165,7 +166,7 @@ pub async fn write(
         let content_changed = snippet.args.as_deref() != Some(content.args.as_str())
             || snippet.code != content.code
             || snippet.snippet_type != snippet_type
-            || snippet.nodal_graph != content.nodal_graph
+            || *snippet.nodal_graph != content.nodal_graph
             || snippet.label != label
             || snippet.description != description
             || snippet.group != group
@@ -173,22 +174,22 @@ pub async fn write(
             || snippet.scope != scope
             || snippet.team_id != team_id;
 
-        let mut update = snippet
-            .update()
-            .label(label)
-            .description(description)
-            .group(group)
-            .is_active(is_active)
-            .args(Some(content.args.clone()))
-            .code(content.code.clone())
-            .nodal_graph(content.nodal_graph.clone())
-            .snippet_type(snippet_type.to_owned())
-            .scope(scope)
-            .team_id(team_id);
-        if content_changed {
-            update = update.content_updated_at(laravel::now());
-        }
-        update.await?;
+        json_column::update(&mut snippet, |snippet| {
+            snippet.label = label;
+            snippet.description = description;
+            snippet.group = group;
+            snippet.is_active = is_active;
+            snippet.args = Some(content.args.clone());
+            snippet.code = content.code.clone();
+            snippet.nodal_graph = JsonText(content.nodal_graph.clone());
+            snippet.snippet_type = snippet_type.to_owned();
+            snippet.scope = scope;
+            snippet.team_id = team_id;
+            if content_changed {
+                snippet.content_updated_at = Some(laravel::now().timestamp());
+            }
+        })
+        .await?;
 
         if validated.get("publish") == Some(&Value::Bool(true)) {
             versions::publish(&mut snippet, Some(&user.id)).await?;

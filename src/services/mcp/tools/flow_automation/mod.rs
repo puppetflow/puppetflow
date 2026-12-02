@@ -17,6 +17,7 @@ use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::{FlowActionPolicy, FlowPolicy, FlowTriggerPolicy};
 use crate::proprietary::services::feature_flags;
 use crate::proprietary::services::licensing::iso8601;
+use crate::support::json_column::{self, JsonText};
 use crate::support::{coerce, cron, ids};
 
 const FORBIDDEN_WEBHOOK_HEADERS: [&str; 5] = [
@@ -330,29 +331,30 @@ async fn update_trigger(call: McpToolCall) -> laravel::Result<McpToolOutput> {
     )
     .await?;
 
-    let mut update = trigger.update();
-    if data.contains_key("label") {
-        update = update.label(string_field(&data, "label").unwrap_or_default());
-    }
-    if data.contains_key("group") {
-        update = update.group(string_field(&data, "group"));
-    }
-    if let Some(input_template) = data.get("input_template") {
-        update = update.input_template(stored_array(input_template));
-    }
-    if let Some(config) = data.get("config") {
-        update = update.config(Some(config.clone()));
-    }
-    if let Some(is_active) = data.get("is_active") {
-        update = update.is_active(boolean(is_active));
-    }
-    if let Some(scope) = string_field(&data, "scope") {
-        update = update.scope(scope);
-    }
-    if data.contains_key("team_id") {
-        update = update.team_id(string_field(&data, "team_id"));
-    }
-    update.await?;
+    json_column::update(&mut trigger, |trigger| {
+        if data.contains_key("label") {
+            trigger.label = string_field(&data, "label").unwrap_or_default();
+        }
+        if data.contains_key("group") {
+            trigger.group = string_field(&data, "group");
+        }
+        if let Some(input_template) = data.get("input_template") {
+            trigger.input_template = JsonText(stored_array(input_template));
+        }
+        if let Some(config) = data.get("config") {
+            trigger.config = JsonText(Some(config.clone()));
+        }
+        if let Some(is_active) = data.get("is_active") {
+            trigger.is_active = boolean(is_active);
+        }
+        if let Some(scope) = string_field(&data, "scope") {
+            trigger.scope = scope;
+        }
+        if data.contains_key("team_id") {
+            trigger.team_id = string_field(&data, "team_id");
+        }
+    })
+    .await?;
 
     Ok(output("trigger", serialize_trigger(&trigger)))
 }

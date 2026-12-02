@@ -702,7 +702,7 @@ async fn set_publication(call: McpToolCall, publish: bool) -> laravel::Result<Mc
             version: latest.map_or(1, |latest| latest + 1),
             code: flow.code.clone(),
             nodal_graph: if flow.flow_type == "nodal" {
-                flow.nodal_graph.clone()
+                flow.nodal_graph.as_ref().cloned()
             } else {
                 None
             },

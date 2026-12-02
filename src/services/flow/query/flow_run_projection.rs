@@ -179,7 +179,7 @@ async fn latest_nodal_run(flow: &Flow, user: &User) -> laravel::Result<Value> {
         .filter(FlowRun::flow_id.eq(&flow.id))
         .filter(FlowRun::trigger_type.eq("manual"))
         .filter(FlowRun::triggered_by.eq(&user.id))
-        .filter(FlowRun::internal_meta.is_not_null())
+        .filter(FlowRun::internal_meta.expr().is_not_null())
         .latest(FlowRun::created_at)
         .first()
         .await?;

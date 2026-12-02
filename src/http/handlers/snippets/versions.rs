@@ -8,6 +8,7 @@ use crate::proprietary::policies::SnippetPolicy;
 use crate::proprietary::services::feature_flags;
 use crate::services::snippet::{has_unpublished_changes, is_library_locked};
 use crate::support::json;
+use crate::support::json_column::{self, JsonText};
 
 use super::concurrency::{Concurrency, ensure_current};
 use super::publish::locked;
@@ -77,25 +78,25 @@ pub async fn restore(
         let args = Some(snippet_version.args.clone().unwrap_or_default());
         let code = snippet_version.code.clone().unwrap_or_default();
         let nodal_graph = if snippet_version.snippet_type == "nodal" {
-            snippet_version.nodal_graph.clone()
+            snippet_version.nodal_graph.as_ref().cloned()
         } else {
             None
         };
         let changed = args != current.args
             || code != current.code
             || snippet_version.snippet_type != current.snippet_type
-            || nodal_graph != current.nodal_graph;
+            || nodal_graph != *current.nodal_graph;
 
-        let mut update = current
-            .update()
-            .args(args)
-            .code(code)
-            .snippet_type(snippet_version.snippet_type.clone())
-            .nodal_graph(nodal_graph);
-        if changed {
-            update = update.content_updated_at(laravel::now());
-        }
-        update.await?;
+        json_column::update(&mut current, |current| {
+            current.args = args;
+            current.code = code;
+            current.snippet_type = snippet_version.snippet_type.clone();
+            current.nodal_graph = JsonText(nodal_graph);
+            if changed {
+                current.content_updated_at = Some(laravel::now().timestamp());
+            }
+        })
+        .await?;
 
         Ok(current)
     })

@@ -139,7 +139,7 @@ pub async fn magic(
 /// Signs the verified address in, registering it first when the challenge allows, and returns
 /// where to go next.
 async fn complete(auth: &Auth<User>, current: &Session, challenge: &EmailAuthChallenge) -> laravel::Result<String> {
-    let context = match &challenge.context {
+    let context = match challenge.context.as_ref() {
         Some(Value::Object(context)) => context.clone(),
         _ => Map::new(),
     };

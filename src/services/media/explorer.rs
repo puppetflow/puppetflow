@@ -14,6 +14,7 @@ use crate::services::ai::natural_cmp;
 use crate::services::explorer::{ExplorerFilters, access, breadcrumb_chain, ownership};
 use crate::services::media::{picker, projector, tree};
 use crate::services::runs::search::like;
+use crate::support::json_column::JsonText;
 
 const PER_PAGE: u64 = 24;
 
@@ -268,15 +269,15 @@ async fn workspace_folders(
 
 /// Every tag of the visible assets, trimmed, without case-insensitive duplicates, in natural order.
 async fn tag_suggestions(context: &AuthorizationContext) -> laravel::Result<Vec<String>> {
-    let tag_lists: Vec<Option<Value>> = tree::visible_assets(context)
-        .filter(MediaAsset::tags.is_not_null())
+    let tag_lists: Vec<JsonText<Option<Value>>> = tree::visible_assets(context)
+        .filter(MediaAsset::tags.expr().is_not_null())
         .pluck(MediaAsset::tags)
         .await?;
 
     let mut seen = HashSet::new();
     let mut tags: Vec<String> = tag_lists
         .into_iter()
-        .flatten()
+        .filter_map(JsonText::into_inner)
         .filter_map(|tags| match tags {
             Value::Array(tags) => Some(tags),
             _ => None,
