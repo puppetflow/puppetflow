@@ -1,7 +1,9 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /library/items                                       library.items               Library\LibraryController@index
-    // POST   /library/blueprints/{namespace}/import               library.blueprints.import   Library\LibraryController@import
-    // POST   /library/blueprints/{namespace}/upvote               library.blueprints.upvote   Library\LibraryController@upvote
+use crate::http::handlers::library::{blueprints, items};
+
+pub fn web(route: &mut Router) {
+    route.get("/library/items", items::index);
+    route.post("/library/blueprints/{namespace}/import", blueprints::import);
+    route.post("/library/blueprints/{namespace}/upvote", blueprints::upvote);
 }
