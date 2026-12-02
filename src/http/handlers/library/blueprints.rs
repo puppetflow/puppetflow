@@ -10,20 +10,25 @@ use serde_json::{Map, Value, json};
 
 use crate::dto::library::LibraryImportOverrides;
 use crate::http::CurrentWorkspace;
-use crate::models::{Flow, Snippet, SnippetVersion, User};
-use crate::proprietary::services::feature_flags;
-use crate::services::library::importer::{self, ImportSelection};
+use crate::models::{Snippet, SnippetVersion, User};
+use crate::rules::{AllowedScope, PhpArray, PhpBoolean, PhpStringValue, php_bool};
+use crate::services::library::importer::{self, ImportSelection, ImportedFlow};
 use crate::services::library::{catalog, external_client};
 use crate::services::storage::uploads;
 use crate::support::json::format as php_date;
 
 #[laravel::input]
 pub struct ImportBlueprint {
-    flows: Option<Vec<String>>,
-    snippets: Option<Vec<String>>,
-    include_snippets: Option<bool>,
-    create_data_tables: Option<bool>,
+    #[validate(PhpArray)]
+    flows: Option<Value>,
+    #[validate(PhpArray)]
+    snippets: Option<Value>,
+    #[validate(PhpBoolean)]
+    include_snippets: Option<Value>,
+    #[validate(PhpBoolean)]
+    create_data_tables: Option<Value>,
     overrides: Option<ImportOverrides>,
+    #[validate(AllowedScope::owner())]
     scope: Option<String>,
     team_id: Sometimes<Option<String>>,
 }
@@ -38,7 +43,9 @@ pub struct ImportOverrides {
     description: Sometimes<Option<String>>,
     #[validate(max_length(255))]
     group: Sometimes<Option<String>>,
+    #[validate(AllowedScope::owner())]
     visibility: Option<String>,
+    #[validate(AllowedScope::owner())]
     scope: Option<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
@@ -52,14 +59,35 @@ impl ValidatesRequest for ImportBlueprint {
         Ok(request.authenticated().await?)
     }
 
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let scopes = feature_flags::allowed_scopes("owner").await?;
+    async fn rules(&self, _request: &Request, mut rules: Rules) -> laravel::Result<Rules> {
+        for (field, value) in [("flows", &self.flows), ("snippets", &self.snippets)] {
+            for key in item_keys(value.as_ref()) {
+                rules = rules.field(format!("{field}.{key}"), [Rule::custom(PhpStringValue)]);
+            }
+        }
 
-        Ok(rules
-            .field("overrides.visibility", [Rule::one_of(scopes.clone())])
-            .field("overrides.scope", [Rule::one_of(scopes.clone())])
-            .field("scope", [Rule::one_of(scopes)]))
+        Ok(rules)
     }
+}
+
+fn item_keys(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => (0..items.len()).map(|index| index.to_string()).collect(),
+        Some(Value::Object(map)) => map.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn references(value: Option<Value>) -> Vec<String> {
+    let items: Vec<Value> = match value {
+        Some(Value::Array(items)) => items,
+        Some(Value::Object(map)) => map.into_iter().map(|(_, item)| item).collect(),
+        _ => Vec::new(),
+    };
+    items
+        .into_iter()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
 }
 
 pub async fn import(
@@ -80,10 +108,16 @@ pub async fn import(
     let imported = importer::import(
         &namespace,
         ImportSelection {
-            flows: input.flows.unwrap_or_default(),
-            snippets: input.snippets.unwrap_or_default(),
-            include_snippets: input.include_snippets.unwrap_or(true),
-            create_data_tables: input.create_data_tables.unwrap_or(true),
+            flows: references(input.flows),
+            snippets: references(input.snippets),
+            include_snippets: input
+                .include_snippets
+                .filter(|value| !value.is_null())
+                .is_none_or(|value| php_bool(&value)),
+            create_data_tables: input
+                .create_data_tables
+                .filter(|value| !value.is_null())
+                .is_none_or(|value| php_bool(&value)),
             overrides,
             scope: input.scope,
             team_id,
@@ -93,7 +127,10 @@ pub async fn import(
     )
     .await?;
 
-    let url = match (imported.flows.first(), imported.snippets.last()) {
+    let url = match (
+        imported.flows.first().map(|imported| &imported.flow),
+        imported.snippets.last(),
+    ) {
         (Some(flow), _) => format!("{}#code", url::to(&format!("/flows/{}", flow.id))),
         (None, Some(snippet)) => format!("{}?s={}", url::to("/snippets"), snippet.id),
         (None, None) => return Err(laravel::Error::msg("Library import produced no resources.")),
@@ -230,19 +267,9 @@ async fn resolve_folder_id(
     Ok(Some(folder_id))
 }
 
-fn flow_json(flow: &Flow) -> Value {
-    let mut attributes = columns(
-        flow,
-        &[
-            "workspace",
-            "workspace_proxy",
-            "folder",
-            "workspace_folder",
-            "team",
-            "owner",
-            "published_version",
-        ],
-    );
+fn flow_json(imported: &ImportedFlow) -> Value {
+    let flow = &imported.flow;
+    let mut columns = columns(flow, &[]);
     for (key, value) in [
         ("last_run_at", &flow.last_run_at),
         ("created_at", &flow.created_at),
@@ -250,8 +277,13 @@ fn flow_json(flow: &Flow) -> Value {
         ("library_imported_at", &flow.library_imported_at),
         ("content_updated_at", &flow.content_updated_at),
     ] {
-        attributes.insert(key.to_owned(), date(value.as_ref()));
+        columns.insert(key.to_owned(), date(value.as_ref()));
     }
+    let mut attributes: Map<String, Value> = imported
+        .attributes
+        .iter()
+        .map(|key| ((*key).to_owned(), columns.remove(*key).unwrap_or(Value::Null)))
+        .collect();
     let icon_url = flow
         .icon_upload_path
         .as_deref()

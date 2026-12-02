@@ -14,7 +14,11 @@ pub async fn keep_fragment_redirects(request: Request, next: Next) -> Response {
     let Some(location) = parts.headers.remove("x-inertia-redirect") else {
         return Response::from_http(laravel::axum::http::Response::from_parts(parts, body));
     };
-    parts.status = if see_other { StatusCode::SEE_OTHER } else { StatusCode::FOUND };
+    parts.status = if see_other {
+        StatusCode::SEE_OTHER
+    } else {
+        StatusCode::FOUND
+    };
     parts.headers.insert(header::LOCATION, location);
 
     Response::from_http(laravel::axum::http::Response::from_parts(parts, body))

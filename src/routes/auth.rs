@@ -10,9 +10,7 @@ pub fn guest(route: &mut Router) {
     route.get("/auth/{provider}/redirect", social::redirect);
     route.get("/auth/{provider}/callback", social::callback);
     route.get("/register", register::show);
-    route
-        .post("/register", register::store)
-        .middleware(throttle(5));
+    route.post("/register", register::store).middleware(throttle(5));
     route
         .post("/auth/email/challenge", email_auth::request_code)
         .middleware(throttle(10));

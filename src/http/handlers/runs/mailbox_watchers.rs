@@ -34,7 +34,10 @@ pub struct WatcherRule {
     // Strings checked by `one_of` rather than enums, so their errors keep the order of the fields.
     #[validate(required, one_of("body", "subject", "to", "from", "has_attachments", "size"))]
     field: String,
-    #[validate(required, one_of("contains", "not_contains", "equals", "greater_than", "less_than", "regex"))]
+    #[validate(
+        required,
+        one_of("contains", "not_contains", "equals", "greater_than", "less_than", "regex")
+    )]
     operator: String,
     #[validate(required)]
     value: String,
@@ -721,7 +724,11 @@ async fn serialize_watchers(watchers: &[MailboxWatcher], workspace_id: &str) -> 
                 watcher
                     .user_id
                     .as_ref()
-                    .and_then(|id| users.get(id).map(|name| json!({ "id": id, "name": name, "icon_url": null })))
+                    .and_then(|id| {
+                        users
+                            .get(id)
+                            .map(|name| json!({ "id": id, "name": name, "icon_url": null }))
+                    })
                     .unwrap_or(Value::Null),
             );
             attributes.insert(

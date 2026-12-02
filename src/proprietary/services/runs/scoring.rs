@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::models::{Flow, FlowRun};
 use crate::proprietary::services::licensing::iso8601;
 use crate::support::coerce;
+use crate::support::json::php_float;
 
 pub const RULESET_VERSION: &str = "manual-run-v1";
 
@@ -118,7 +119,7 @@ pub async fn score_terminal_run(run: &FlowRun) -> laravel::Result<Option<Value>>
         ("score_before", json!(score_before)),
         ("score_after", json!(score_after)),
         ("delta", json!(score_after - score_before)),
-        ("similarity", json!(similarity_rounded)),
+        ("similarity", php_float(similarity_rounded)),
         ("repetition_count", json!(repetition_count)),
         ("trace_signature", json!(trace.signature)),
         ("trace_action_count", json!(trace.tokens.len())),

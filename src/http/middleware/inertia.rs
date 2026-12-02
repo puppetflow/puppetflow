@@ -208,7 +208,10 @@ async fn workspaces(user: Option<&User>) -> laravel::Result<Vec<Value>> {
     workspaces
         .iter()
         .map(|workspace| {
-            workspace_summary(workspace, memberships.get(&workspace.id).map(|membership| pivot(user, membership)))
+            workspace_summary(
+                workspace,
+                memberships.get(&workspace.id).map(|membership| pivot(user, membership)),
+            )
         })
         .collect()
 }
@@ -254,9 +257,10 @@ async fn settings() -> laravel::Result<Value> {
             "max_files": puppetflow.media.max_upload_files,
         },
     });
-    if let (Value::Object(settings), Value::Object(frontend)) =
-        (&mut settings, serde_json::to_value(feature_flags::frontend_settings().await?)?)
-    {
+    if let (Value::Object(settings), Value::Object(frontend)) = (
+        &mut settings,
+        serde_json::to_value(feature_flags::frontend_settings().await?)?,
+    ) {
         settings.extend(frontend);
     }
 

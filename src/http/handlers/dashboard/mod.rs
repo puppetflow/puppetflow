@@ -175,9 +175,10 @@ async fn recent_flows(flows: Condition, workspace_id: &str) -> laravel::Result<V
         let mut attributes = serialization::flow(flow);
         attributes.insert(
             "owner".to_owned(),
-            owners
-                .get(&flow.owner_id)
-                .map_or(Value::Null, |owner| json!({ "id": owner.id, "name": owner.name, "icon_url": null })),
+            owners.get(&flow.owner_id).map_or(
+                Value::Null,
+                |owner| json!({ "id": owner.id, "name": owner.name, "icon_url": null }),
+            ),
         );
         attributes.insert(
             "team".to_owned(),

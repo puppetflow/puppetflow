@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::http::StatusCode;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Rule, Rules, Sometimes, ValidatesRequest, invalid};
+use laravel::validation::{InvalidInput, Sometimes, ValidatesRequest, invalid};
 use serde_json::{Value, json};
 
 use crate::http::CurrentContext;
@@ -11,10 +11,12 @@ use crate::models::{Snippet, User};
 use crate::proprietary::authorization::assignment;
 use crate::proprietary::policies::SnippetPolicy;
 use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, PhpArray, PhpNullableString, PhpString};
 use crate::rules::{NodalGraphContext, nodal_catalog_entries, validate_nodal_graph};
 use crate::services::explorer::ownership;
 use crate::services::snippet::{self, arguments, has_unpublished_changes, is_library_locked, versions};
 use crate::support::ids;
+use crate::support::json::with_leading_keys;
 
 use super::concurrency::{Concurrency, ensure_current};
 use super::pages::{published, snippet_json};
@@ -32,7 +34,9 @@ pub struct StoreSnippet {
     code: Option<String>,
     #[validate(one_of("code", "nodal"))]
     snippet_type: Sometimes<String>,
+    #[validate(PhpArray)]
     nodal_graph: Option<Value>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Option<String>,
     is_active: Sometimes<bool>,
@@ -42,15 +46,11 @@ impl ValidatesRequest for StoreSnippet {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
 }
 
 #[laravel::input]
 pub struct UpdateSnippet {
-    #[validate(max_length(255))]
+    #[validate(PhpString, max_length(255))]
     label: Sometimes<String>,
     #[validate(max_length(1000))]
     description: Sometimes<Option<String>>,
@@ -59,14 +59,17 @@ pub struct UpdateSnippet {
     #[validate(max_length(500))]
     args: Sometimes<Option<String>>,
     code: Sometimes<Option<String>>,
+    #[validate(PhpArray)]
     nodal_graph: Sometimes<Option<Value>>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
     user_id: Sometimes<Option<String>>,
     is_active: Sometimes<bool>,
     snippet_type: Sometimes<Option<Value>>,
-    client_updated_at: Sometimes<Option<String>>,
+    #[validate(PhpNullableString)]
+    client_updated_at: Sometimes<Option<Value>>,
     force_current_version: Sometimes<bool>,
 }
 
@@ -74,15 +77,46 @@ impl ValidatesRequest for UpdateSnippet {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        scope_rule(rules).await
-    }
 }
 
-async fn scope_rule(rules: Rules) -> laravel::Result<Rules> {
-    Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("owner").await?)]))
-}
+/// The attribute order of a snippet PHP just inserted and published.
+const CREATED_SNIPPET_KEYS: &[&str] = &[
+    "workspace_id",
+    "user_id",
+    "label",
+    "description",
+    "group",
+    "args",
+    "code",
+    "snippet_type",
+    "nodal_graph",
+    "scope",
+    "team_id",
+    "is_active",
+    "id",
+    "content_updated_at",
+    "updated_at",
+    "created_at",
+    "published_version_id",
+    "has_unpublished_changes",
+    "owner_workspace_role",
+    "library_locked",
+    "published_version_number",
+    "published_version",
+];
+
+/// The columns that a freshly inserted snippet doesn't hold until it's read back.
+const UNSET_SNIPPET_KEYS: &[&str] = &[
+    "library_external_id",
+    "library_external_key",
+    "library_namespace",
+    "library_reference",
+    "library_source_path",
+    "library_source_sha",
+    "library_source_url",
+    "library_imported_at",
+    "stale",
+];
 
 pub async fn store(
     CurrentContext { user, workspace, .. }: CurrentContext,
@@ -152,9 +186,14 @@ pub async fn store(
     let snippet = loaded(snippet).await?;
     let roles = ownership::owner_workspace_roles(workspace_id, snippet.user_id.clone()).await?;
 
+    let mut body = snippet_json(&snippet, &roles, false);
+    for key in UNSET_SNIPPET_KEYS {
+        body.shift_remove(*key);
+    }
+
     Ok((
         StatusCode::CREATED,
-        Json(Value::Object(snippet_json(&snippet, &roles, false))),
+        Json(with_leading_keys(Value::Object(body), CREATED_SNIPPET_KEYS)),
     )
         .into_response())
 }
@@ -269,7 +308,12 @@ pub async fn update(
     }
 
     let concurrency = Concurrency {
-        client_updated_at: input.client_updated_at.present().cloned().flatten(),
+        client_updated_at: input
+            .client_updated_at
+            .present()
+            .cloned()
+            .flatten()
+            .and_then(|value| value.as_str().map(str::to_owned)),
         force_current_version: input.force_current_version.present().copied().map(Value::Bool),
     };
     let user_id_present = matches!(input.user_id, Sometimes::Present(Some(_)));

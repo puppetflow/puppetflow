@@ -219,6 +219,7 @@ async fn insert_workspace(owner: &User, name: &str, slug: Option<&str>) -> larav
         WorkspaceMcpSetting::workspace_id.eq(&workspace.id),
         create!(WorkspaceMcpSetting {
             workspace_id: &workspace.id,
+            enabled: true,
             ..
         }),
     )

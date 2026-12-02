@@ -931,9 +931,9 @@ impl ValidationRule for MaxQueueIndex {
             _ => None,
         });
         match index {
-            Some(index) if index > queues as f64 => Err(field.reject(format!(
-                "The :attribute field must not be greater than {queues}."
-            ))),
+            Some(index) if index > queues as f64 => {
+                Err(field.reject(format!("The :attribute field must not be greater than {queues}.")))
+            }
             _ => Ok(()),
         }
     }

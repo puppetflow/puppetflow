@@ -7,7 +7,6 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, Rule};
 use super::{api_data_table, api_workspace, iso8601, json_status, team_names, user_names};
-use crate::support::like::like;
 use crate::models::{DataTable, DataTableColumn, User};
 use crate::policies::Ability;
 use crate::proprietary::authorization::visibility::{self, SharedColumns};
@@ -18,6 +17,7 @@ use crate::services::data_table::columns_of;
 use crate::services::data_table::rows;
 use crate::services::data_table::schema::{self, DataTableChanges, NewDataTable};
 use crate::services::explorer::ownership;
+use crate::support::like::like;
 
 #[derive(serde::Deserialize)]
 pub struct WorkspaceParams {
@@ -67,7 +67,9 @@ pub async fn index(
     if let Some(search) = input::string(&input, "search") {
         let pattern = format!("%{search}%");
         query = query.filter(
-            like(DataTable::name, &pattern)? | like(DataTable::description, &pattern)? | like(DataTable::group, &pattern)?,
+            like(DataTable::name, &pattern)?
+                | like(DataTable::description, &pattern)?
+                | like(DataTable::group, &pattern)?,
         );
     }
     if input.contains_key("group") {

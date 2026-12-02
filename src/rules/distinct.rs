@@ -11,7 +11,10 @@ impl ValidationRule for DistinctItem {
             return Ok(());
         };
         let segments: Vec<&str> = field.name.split('.').collect();
-        let Some(index) = segments.iter().rposition(|segment| segment.parse::<usize>().is_ok()).filter(|index| *index > 0)
+        let Some(index) = segments
+            .iter()
+            .rposition(|segment| segment.parse::<usize>().is_ok())
+            .filter(|index| *index > 0)
         else {
             return Ok(());
         };

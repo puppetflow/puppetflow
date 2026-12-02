@@ -184,6 +184,7 @@ async fn insert(owner: &User, data: &WorkspaceMutationData) -> laravel::Result<W
         WorkspaceMcpSetting::workspace_id.eq(&workspace.id),
         create!(WorkspaceMcpSetting {
             workspace_id: &workspace.id,
+            enabled: true,
             ..
         }),
     )

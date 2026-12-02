@@ -10,7 +10,6 @@ use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 use serde_json::{Map, Value, json};
 
-use crate::services::flow::serialization::insert_flow_attribute;
 use crate::http::FlashMessage;
 use crate::models::{ApiKey, Flow, RegistrationRequest, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
@@ -18,6 +17,7 @@ use crate::services::admin::user_deletion;
 use crate::services::auth::identity::{self, NewUser};
 use crate::services::auth::session::{self, CURRENT_WORKSPACE};
 use crate::services::flow::persistence;
+use crate::services::flow::serialization::insert_flow_attribute;
 use crate::services::storage::uploads;
 use crate::services::workspace::{membership, registration_approval, rows, user_identity};
 use crate::support::identity_email;
@@ -442,7 +442,10 @@ async fn serialize_users(users: &[User]) -> laravel::Result<HashMap<String, Valu
     let workspaces: Vec<Workspace> = if workspace_ids.is_empty() {
         Vec::new()
     } else {
-        Workspace::query().filter(Workspace::id.is_in(workspace_ids)).get().await?
+        Workspace::query()
+            .filter(Workspace::id.is_in(workspace_ids))
+            .get()
+            .await?
     };
 
     let flows = Flow::query()

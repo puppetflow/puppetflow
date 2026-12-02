@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 use super::input::{self, Rule};
 use super::{bound_user, bound_workspace, error, iso8601, json_status};
-use crate::support::like::like;
 use crate::mail::WorkspaceInvitationMail;
 use crate::models::{User, Workspace, WorkspaceInvitation};
 use crate::proprietary::authorization::AuthorizationContext;
@@ -19,6 +18,7 @@ use crate::proprietary::services::feature_flags;
 use crate::services::workspace::invitation::{self, Invited};
 use crate::services::workspace::membership;
 use crate::support::identity_email;
+use crate::support::like::like;
 
 #[derive(serde::Deserialize)]
 pub struct WorkspaceParams {

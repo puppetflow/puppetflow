@@ -10,7 +10,6 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, Rule};
 use super::{bound_user, error, iso8601, json_status, to_json};
-use crate::support::like::like;
 use crate::models::{Setting, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
 use crate::proprietary::models::WorkspaceTeam;
@@ -20,6 +19,7 @@ use crate::services::auth::challenges;
 use crate::services::auth::identity::{self, NewUser};
 use crate::services::workspace::{membership, rows, user_identity};
 use crate::support::identity_email;
+use crate::support::like::like;
 
 #[derive(serde::Deserialize)]
 pub struct UserParams {
@@ -95,8 +95,14 @@ pub async fn store(Authenticated(actor): Authenticated<User>, request: Request) 
     .await?;
 
     let user = User::find(user.id.clone()).await?.unwrap_or(user);
+    let mut body = serialize_user(&user).await?;
+    for field in ["role", "can_create_workspace", "explorer_view_mode"] {
+        if !input.contains_key(field) {
+            body[field] = Value::Null;
+        }
+    }
 
-    Ok(json_status(StatusCode::CREATED, serialize_user(&user).await?))
+    Ok(json_status(StatusCode::CREATED, body))
 }
 
 pub async fn show(

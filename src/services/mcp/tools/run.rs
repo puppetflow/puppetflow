@@ -267,7 +267,10 @@ async fn get_result(call: McpToolCall) -> laravel::Result<McpToolOutput> {
     let mut output = McpToolOutput::new();
     output.insert("run_id".to_owned(), json!(run.id));
     output.insert("status".to_owned(), json!(run.status));
-    output.insert("output".to_owned(), attributes.shift_remove("output").unwrap_or(Value::Null));
+    output.insert(
+        "output".to_owned(),
+        attributes.shift_remove("output").unwrap_or(Value::Null),
+    );
     output.insert(
         "error_message".to_owned(),
         attributes.shift_remove("error_message").unwrap_or(Value::Null),

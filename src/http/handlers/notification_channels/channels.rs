@@ -50,8 +50,14 @@ impl ValidatesRequest for StoreChannel {
 
     async fn rules(&self, _request: &Request, _rules: Rules) -> laravel::Result<Rules> {
         Ok(Rules::new()
-            .field("name", [Rule::required(), Rule::custom(PhpStringValue), Rule::max_length(255)])
-            .field("messenger_integration_id", [Rule::required(), Rule::custom(PhpStringValue)])
+            .field(
+                "name",
+                [Rule::required(), Rule::custom(PhpStringValue), Rule::max_length(255)],
+            )
+            .field(
+                "messenger_integration_id",
+                [Rule::required(), Rule::custom(PhpStringValue)],
+            )
             .field("config", [Rule::required(), Rule::custom(PhpArray)])
             .field("config.chat_id", [Rule::required(), Rule::custom(PhpStringValue)])
             .field("config.chat_name", [Rule::custom(PhpNullableString)])
@@ -59,7 +65,10 @@ impl ValidatesRequest for StoreChannel {
             .field("team_id", [Rule::custom(PhpNullableString)])
             .field("group", [Rule::custom(PhpNullableString), Rule::max_length(100)])
             .nullable("group")
-            .field("user_id", [Rule::custom(PhpNullableString), Rule::custom(ExistsIn::id("users"))]))
+            .field(
+                "user_id",
+                [Rule::custom(PhpNullableString), Rule::custom(ExistsIn::id("users"))],
+            ))
     }
 }
 

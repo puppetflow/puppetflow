@@ -13,9 +13,7 @@ pub fn public(route: &mut Router) {
         .post("/sso/saml/acs", sso::saml_acs)
         .without_middleware::<PreventRequestForgery>();
     route.get("/sso/saml/metadata", sso::saml_metadata);
-    route
-        .post("/sso/ldap/login", sso::ldap_login)
-        .middleware(throttle(10));
+    route.post("/sso/ldap/login", sso::ldap_login).middleware(throttle(10));
 }
 
 pub fn authenticated(route: &mut Router) {

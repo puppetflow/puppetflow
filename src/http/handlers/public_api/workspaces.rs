@@ -7,7 +7,6 @@ use serde_json::{Map, Value, json};
 
 use super::input::{self, BROWSER_LANGUAGE, LOOKUP_KEY, PRINTABLE_ASCII, Rule};
 use super::{error, iso8601, json_status};
-use crate::support::like::like;
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::models::{Flow, User, Workspace};
 use crate::proprietary::authorization::is_instance_admin;
@@ -16,6 +15,7 @@ use crate::proprietary::services::feature_flags;
 use crate::services::auth::identity;
 use crate::services::workspace::limits::Limits;
 use crate::services::workspace::provisioner;
+use crate::support::like::like;
 
 #[derive(serde::Deserialize)]
 pub struct WorkspaceParams {

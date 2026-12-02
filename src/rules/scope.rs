@@ -22,7 +22,9 @@ impl ValidationRule for AllowedScope {
             return Ok(());
         };
         let scopes = feature_flags::allowed_scopes(self.0).await.map_err(RuleError::Failed)?;
-        let allowed = value.as_str().is_some_and(|value| scopes.iter().any(|scope| scope == value));
+        let allowed = value
+            .as_str()
+            .is_some_and(|value| scopes.iter().any(|scope| scope == value));
         if allowed {
             Ok(())
         } else {

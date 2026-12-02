@@ -65,22 +65,6 @@ pub const CREATED_COLUMN_KEYS: &[&str] = &[
     "created_at",
 ];
 
-/// Moves `keys` to the front of the object, in that order.
-pub fn with_leading_keys(value: Value, keys: &[&str]) -> Value {
-    let Value::Object(mut object) = value else {
-        return value;
-    };
-    let mut ordered = serde_json::Map::with_capacity(object.len());
-    for key in keys {
-        if let Some(item) = object.shift_remove(*key) {
-            ordered.insert((*key).to_owned(), item);
-        }
-    }
-    ordered.extend(object);
-
-    Value::Object(ordered)
-}
-
 /// The columns of a data table, in display order.
 pub async fn columns_of(table: &DataTable) -> laravel::Result<Vec<DataTableColumn>> {
     DataTableColumn::query()

@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use super::input::{self, Rule};
 use super::{api_resource, api_workspace, iso8601, json_status, reject_combined_placement, team_names, user_names};
-use crate::support::like::like;
 use crate::config::puppetflow::Puppetflow;
 use crate::models::{MediaAsset, StoredUpload, User};
 use crate::policies::Ability;
@@ -16,6 +15,7 @@ use crate::proprietary::policies::MediaAssetPolicy;
 use crate::proprietary::services::feature_flags;
 use crate::services::media::placement::{self, AssetChanges, LocationInput};
 use crate::services::media::{preview, projector, storage};
+use crate::support::like::like;
 
 const DEFAULT_MIME_TYPE: &str = "application/octet-stream";
 
@@ -100,8 +100,7 @@ pub async fn index(
         ));
     if let Some(search) = input::string(&input, "search") {
         let pattern = format!("%{search}%");
-        query = query
-            .filter(like(MediaAsset::name, &pattern)? | like(MediaAsset::original_filename, &pattern)?);
+        query = query.filter(like(MediaAsset::name, &pattern)? | like(MediaAsset::original_filename, &pattern)?);
     }
     if input.contains_key("folder_id") {
         query = match input::string(&input, "folder_id").filter(|folder_id| !folder_id.is_empty()) {

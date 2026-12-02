@@ -282,11 +282,10 @@ fn filled(value: Option<&str>) -> Option<&str> {
 }
 
 async fn owner(owner_id: &str) -> laravel::Result<Value> {
-    Ok(User::query()
-        .filter(User::id.eq(owner_id))
-        .first()
-        .await?
-        .map_or(Value::Null, |user| json!({ "id": user.id, "name": user.name, "icon_url": null })))
+    Ok(User::query().filter(User::id.eq(owner_id)).first().await?.map_or(
+        Value::Null,
+        |user| json!({ "id": user.id, "name": user.name, "icon_url": null }),
+    ))
 }
 
 /// The folder loaded with `FOLDER_COLUMNS`. The breadcrumbs walk the `breadcrumb_folder`'s

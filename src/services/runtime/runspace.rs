@@ -14,6 +14,7 @@ use crate::services::runtime::exporter;
 use crate::services::storage::cookie::{self, CookieJars};
 use crate::services::storage::paths::RunPaths;
 use crate::support::coerce;
+use crate::support::json::php_float;
 
 /// The local directories of a run by name: `cookies`, `tmp`, and one per artifact type.
 pub type Directories = BTreeMap<String, PathBuf>;
@@ -204,10 +205,10 @@ pub fn with_runtime_settings(input: &Value, settings: &EffectiveSettings<'_>) ->
     let effective_keyboard_speed = settings.keyboard_speed();
 
     let keyboard_speed = match input.get("$keyboardSpeed").filter(|value| !value.is_null()) {
-        None => json!(effective_keyboard_speed as f64),
+        None => php_float(effective_keyboard_speed as f64),
         Some(raw) => numeric(raw)
             .filter(|speed| *speed >= 0.0)
-            .map_or(json!(effective_keyboard_speed), |speed| json!(speed)),
+            .map_or(json!(effective_keyboard_speed), php_float),
     };
     let dimension = |key: &str, fallback: i64| {
         input

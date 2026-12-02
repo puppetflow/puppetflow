@@ -142,7 +142,10 @@ impl BulkIds {
         let mut errors = InvalidInput::new();
         for (index, id) in self.ids.iter().enumerate() {
             if self.ids.iter().filter(|other| *other == id).count() > 1 {
-                errors.add(format!("ids.{index}"), format!("The ids.{index} field has a duplicate value."));
+                errors.add(
+                    format!("ids.{index}"),
+                    format!("The ids.{index} field has a duplicate value."),
+                );
             }
             if !existing.contains(id) {
                 errors.add(format!("ids.{index}"), format!("The selected ids.{index} is invalid."));

@@ -35,9 +35,46 @@ pub struct ImportSelection {
 
 pub struct ImportedResources {
     pub blueprint: LibraryBlueprint,
-    pub flows: Vec<Flow>,
+    pub flows: Vec<ImportedFlow>,
     pub snippets: Vec<Snippet>,
 }
+
+pub struct ImportedFlow {
+    pub flow: Flow,
+    /// Attributes assigned while importing, in assignment order.
+    pub attributes: Vec<&'static str>,
+}
+
+const CREATED_FLOW_ATTRIBUTES: [&str; 28] = [
+    "name",
+    "description",
+    "code",
+    "source_type",
+    "flow_type",
+    "nodal_graph",
+    "default_inputs",
+    "blueprint_input_definitions",
+    "workspace_id",
+    "owner_id",
+    "visibility",
+    "team_id",
+    "folder_id",
+    "workspace_folder_id",
+    "is_published",
+    "library_external_id",
+    "library_external_key",
+    "library_namespace",
+    "library_reference",
+    "library_source_path",
+    "library_source_sha",
+    "library_source_url",
+    "library_imported_at",
+    "id",
+    "content_updated_at",
+    "updated_at",
+    "created_at",
+    "published_version_id",
+];
 
 struct Destinations<'a> {
     workspace_id: &'a str,
@@ -292,7 +329,7 @@ async fn import_flow(
     overrides: &LibraryImportOverrides,
     rewrites: &Rewrites,
     create_data_tables: bool,
-) -> laravel::Result<Flow> {
+) -> laravel::Result<ImportedFlow> {
     let owner_id = overrides.owner_id(&user.id);
     let visibility = overrides.flow_visibility();
     let reference = filled_or(&item.item.reference, "flow");
@@ -368,9 +405,14 @@ async fn import_flow(
         update!(flow { default_inputs }).await?;
     }
 
-    appearance::apply(&mut flow, blueprint).await?;
+    let mut attributes = CREATED_FLOW_ATTRIBUTES.to_vec();
+    for attribute in appearance::apply(&mut flow, blueprint).await? {
+        if !attributes.contains(&attribute) {
+            attributes.push(attribute);
+        }
+    }
 
-    Ok(flow)
+    Ok(ImportedFlow { flow, attributes })
 }
 
 #[expect(clippy::too_many_arguments, reason = "the import settings of one snippet")]

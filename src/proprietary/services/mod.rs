@@ -4,7 +4,7 @@ pub mod feature_flags;
 pub mod flow;
 pub mod integration;
 pub mod licensing;
+pub mod runs;
 pub mod sso;
 pub mod whitelabel;
 pub mod workspace;
-pub mod runs;

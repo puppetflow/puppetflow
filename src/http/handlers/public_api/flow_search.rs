@@ -11,13 +11,13 @@ use serde_json::{Map, Value, json};
 
 use super::authorized_flow;
 use super::input;
-use crate::support::like::like;
 use crate::models::{Flow, FlowRun, Folder, User, Workspace};
 use crate::proprietary::authorization::visibility;
 use crate::services::flow::serialization as flow_serialization;
 use crate::services::library::input_schemas;
 use crate::services::runs::search::{self, SEARCH_COLUMNS};
 use crate::services::runs::serialization::{self, Projection};
+use crate::support::like::like;
 
 /// The flow columns that run searches load with each run.
 const RUN_FLOW_COLUMNS: &[&str] = &[
@@ -61,9 +61,8 @@ pub async fn flows(Authenticated(user): Authenticated<User>, request: Request) -
 
     if let Some(search) = truthy_string(&input, "search") {
         let pattern = format!("%{search}%");
-        query = query.filter(
-            like(Flow::name, &pattern)? | like(Flow::description, &pattern)? | like(Flow::id, &pattern)?,
-        );
+        query =
+            query.filter(like(Flow::name, &pattern)? | like(Flow::description, &pattern)? | like(Flow::id, &pattern)?);
     }
     if let Some(name) = truthy_string(&input, "name") {
         query = query.filter(like(Flow::name, format!("%{name}%"))?);
@@ -277,9 +276,8 @@ pub async fn runs(
     if let Some(search) = truthy_string(&input, "search") {
         let pattern = format!("%{search}%");
         let driver = db::default_connection()?.driver();
-        query = query.filter(
-            search::like(driver, col("flow_runs.id"), pattern.clone()) | like(FlowRun::status, &pattern)?,
-        );
+        query =
+            query.filter(search::like(driver, col("flow_runs.id"), pattern.clone()) | like(FlowRun::status, &pattern)?);
     }
     if let Some(status) = truthy_string(&input, "status") {
         query = query.filter(FlowRun::status.eq(status));

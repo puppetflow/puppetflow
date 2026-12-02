@@ -5,7 +5,6 @@ use laravel::auth::Authorizable;
 use laravel::db::{self, Condition, col};
 use serde_json::{Map, Value, json};
 
-use crate::support::like::like;
 use crate::enums::IntegrationCategoryEnum;
 use crate::models::{
     AiModel, DataTable, DataTableColumn, Flow, MailboxWatcher, MediaAsset, NotificationChannel, Snippet,
@@ -16,6 +15,7 @@ use crate::proprietary::authorization::AuthorizationContext;
 use crate::proprietary::authorization::visibility::{SharedColumns, shared_use, shared_view};
 use crate::proprietary::policies::{FlowPolicy, scoped};
 use crate::proprietary::services::feature_flags;
+use crate::support::like::like;
 
 pub const KINDS: [&str; 8] = [
     "ai_models",

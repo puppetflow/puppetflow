@@ -15,12 +15,12 @@ pub struct Snippet {
     #[default]
     pub code: String,
     #[default]
+    pub scope: String,
+    pub team_id: Option<String>,
+    #[default]
     pub is_active: bool,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
-    #[default]
-    pub scope: String,
-    pub team_id: Option<String>,
     pub args: Option<String>,
     pub group: Option<String>,
     pub library_external_id: Option<i64>,

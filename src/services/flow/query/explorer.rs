@@ -11,7 +11,7 @@ use crate::proprietary::authorization::{AuthorizationContext, visibility};
 use crate::proprietary::policies::FolderPolicy;
 use crate::services::explorer::{ExplorerFilters, access, ownership};
 use crate::services::flow::query::{breadcrumbs, owner_roles, tree};
-use crate::services::flow::serialization::{flow_columns, insert_flow_attribute, folder as folder_attributes};
+use crate::services::flow::serialization::{flow_columns, folder as folder_attributes, insert_flow_attribute};
 use crate::services::runs::search::like;
 
 const COLUMNS: [&str; 17] = [
@@ -280,11 +280,10 @@ async fn explorer_items(flows: &[Flow], relations: Relations) -> laravel::Result
             if relations != Relations::TeamOnly {
                 item.insert(
                     "owner".to_owned(),
-                    owners
-                        .get(&flow.owner_id)
-                        .map_or(Value::Null, |name| {
-                            json!({ "id": flow.owner_id, "name": name, "icon_url": null })
-                        }),
+                    owners.get(&flow.owner_id).map_or(
+                        Value::Null,
+                        |name| json!({ "id": flow.owner_id, "name": name, "icon_url": null }),
+                    ),
                 );
                 item.insert(
                     "folder".to_owned(),

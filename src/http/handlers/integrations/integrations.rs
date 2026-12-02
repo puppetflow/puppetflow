@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, Sometimes, ValidatesRequest, invalid};
+use laravel::validation::{Sometimes, ValidatesRequest, invalid};
 use serde_json::{Map, Value, json};
 
 use crate::enums::{IntegrationCategoryEnum, IntegrationProvider, IntegrationProviderInterface};
@@ -15,6 +15,7 @@ use crate::proprietary::authorization::visibility::{SharedColumns, shared_view};
 use crate::proprietary::authorization::{assignment, scope};
 use crate::proprietary::policies::IntegrationPolicy;
 use crate::proprietary::services::feature_flags;
+use crate::rules::{AllowedScope, PhpArray, PhpString};
 use crate::services::explorer::ownership;
 use crate::services::{ai, integration as integrations};
 use crate::support::crypt::SafeEncrypted;
@@ -24,11 +25,13 @@ use crate::support::ids;
 pub struct StoreIntegration {
     #[validate(required, max_length(255))]
     name: String,
-    #[validate(required)]
+    #[validate(required, one_of("ai", "repository", "vault", "messenger", "other"))]
     category: String,
     #[validate(required)]
     provider: String,
-    config: Option<Map<String, Value>>,
+    #[validate(PhpArray)]
+    config: Option<Value>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Option<String>,
 }
@@ -37,20 +40,15 @@ impl ValidatesRequest for StoreIntegration {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
     }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules
-            .field("category", [Rule::one_of(IntegrationCategoryEnum::values())])
-            .field("scope", [Rule::one_of(feature_flags::allowed_scopes("owner").await?)]))
-    }
 }
 
 #[laravel::input]
 pub struct UpdateIntegration {
-    #[validate(max_length(255))]
+    #[validate(PhpString, max_length(255))]
     name: Sometimes<String>,
     config: Sometimes<Map<String, Value>>,
     is_active: Sometimes<bool>,
+    #[validate(AllowedScope::owner())]
     scope: Sometimes<String>,
     team_id: Sometimes<Option<String>>,
     #[validate(exists(User::id))]
@@ -60,10 +58,6 @@ pub struct UpdateIntegration {
 impl ValidatesRequest for UpdateIntegration {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         request.authenticated().await
-    }
-
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        Ok(rules.field("scope", [Rule::one_of(feature_flags::allowed_scopes("owner").await?)]))
     }
 }
 
@@ -119,7 +113,10 @@ pub async fn store(
     let input: StoreIntegration = request.validate().await?;
     let workspace_id = workspace.id.as_str();
     let team_id = ownership::resolve_workspace_team_id(input.team_id.as_deref(), workspace_id).await?;
-    let mut config = input.config.unwrap_or_default();
+    let mut config = match input.config {
+        Some(Value::Object(config)) => config,
+        _ => Map::new(),
+    };
 
     let category = IntegrationCategoryEnum::try_from_value(&input.category).or_abort(422)?;
     feature_flags::abort_if_disabled(feature_flags::flag_for_integration_category(category.value())).await?;

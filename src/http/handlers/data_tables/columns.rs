@@ -8,7 +8,8 @@ use crate::enums::DataTableColumnType;
 use crate::http::CurrentContext;
 use crate::models::{DataTable, DataTableColumn};
 use crate::rules::DistinctItem;
-use crate::services::data_table::{CREATED_COLUMN_KEYS, column_json, schema, with_leading_keys};
+use crate::services::data_table::{CREATED_COLUMN_KEYS, column_json, schema};
+use crate::support::json::with_leading_keys;
 
 #[laravel::input]
 pub struct StoreDataTableColumn {

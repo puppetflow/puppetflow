@@ -6,8 +6,8 @@ use laravel::prelude::*;
 use crate::config::puppetflow::Puppetflow;
 use crate::dto::library::LibraryBlueprint;
 use crate::models::Flow;
+use crate::services::flow::persistence;
 use crate::services::storage::{filesystem, uploads};
-use crate::support::storage_path;
 
 const COLORS: [(&str, &str); 10] = [
     ("green", "#16a34a"),
@@ -26,8 +26,13 @@ const MAX_ICON_BYTES: usize = 2 * 1024 * 1024;
 
 const GITHUB_RAW_HOST: &str = "raw.githubusercontent.com";
 
-/// Gives an imported flow the blueprint's color and downloads its icon.
-pub async fn apply(flow: &mut Flow, blueprint: &LibraryBlueprint) -> laravel::Result<()> {
+const COLOR_ATTRIBUTES: [&str; 2] = ["cover_color", "icon_color"];
+const ICON_ATTRIBUTES: [&str; 3] = ["icon_type", "icon_value", "icon_upload_path"];
+const REMOVED_ICON_ATTRIBUTES: [&str; 4] = ["icon_type", "icon_value", "icon_color", "icon_upload_path"];
+
+/// Gives an imported flow the blueprint's color and downloads its icon, returning the attributes
+/// it assigned in assignment order.
+pub async fn apply(flow: &mut Flow, blueprint: &LibraryBlueprint) -> laravel::Result<Vec<&'static str>> {
     let color = resolve_color(&blueprint.color);
     let Some(icon_url) = blueprint.icon_url.as_deref() else {
         remove_icon(flow).await?;
@@ -37,7 +42,7 @@ pub async fn apply(flow: &mut Flow, blueprint: &LibraryBlueprint) -> laravel::Re
         })
         .await?;
 
-        return Ok(());
+        return Ok([REMOVED_ICON_ATTRIBUTES.as_slice(), COLOR_ATTRIBUTES.as_slice()].concat());
     };
 
     update!(flow {
@@ -50,15 +55,16 @@ pub async fn apply(flow: &mut Flow, blueprint: &LibraryBlueprint) -> laravel::Re
         Ok(url) if is_allowed_icon_url(&url, blueprint) => url,
         _ => {
             tracing::error!("Blueprint icon URL uses an untrusted origin.");
-            return Ok(());
+            return Ok(COLOR_ATTRIBUTES.to_vec());
         }
     };
 
     if let Err(error) = download_icon(flow, &url, icon_url).await {
         tracing::error!(%error, "unable to apply the blueprint icon");
+        return Ok(COLOR_ATTRIBUTES.to_vec());
     }
 
-    Ok(())
+    Ok([COLOR_ATTRIBUTES.as_slice(), ICON_ATTRIBUTES.as_slice()].concat())
 }
 
 pub fn resolve_color(color: &str) -> String {
@@ -97,7 +103,7 @@ async fn download_icon(flow: &mut Flow, url: &Uri, icon_url: &str) -> laravel::R
 async fn update_icon(flow: &mut Flow, contents: Vec<u8>) -> laravel::Result<()> {
     let (mime_type, extension) = raster_type(&contents).ok_or(uploads::InvalidUpload::RasterImage)?;
     let old_path = flow.icon_upload_path.clone();
-    let directory = format!("{}/flow", storage_path::split(&flow.id));
+    let directory = persistence::icon_upload_dir(flow);
     let filename = format!("{}.{extension}", filesystem::random_hex(20));
     let path = uploads::put(contents, &directory, &filename, Some(mime_type)).await?;
 

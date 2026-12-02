@@ -18,8 +18,9 @@ use crate::proprietary::services::feature_flags;
 use crate::rules::{AllowedScope, DistinctItem, PhpString};
 use crate::services::data_table::rows::{self, ColumnFilter};
 use crate::services::data_table::schema::{self, DataTableChanges, NewDataTable};
-use crate::services::data_table::{CREATED_TABLE_KEYS, columns_of, export, table_json, with_leading_keys};
+use crate::services::data_table::{CREATED_TABLE_KEYS, columns_of, export, table_json};
 use crate::services::explorer::ownership;
+use crate::support::json::with_leading_keys;
 
 #[laravel::query]
 pub struct IndexQuery {

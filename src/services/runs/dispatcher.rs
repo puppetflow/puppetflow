@@ -16,6 +16,7 @@ use crate::services::storage::paths;
 use crate::services::variable::resolver;
 use crate::support::coerce;
 use crate::support::crypt::SafeEncrypted;
+use crate::support::json;
 
 /// How a run is started; `Default` is a manual run of the flow's current code.
 #[derive(Clone, Debug)]
@@ -194,7 +195,7 @@ fn effective_input(flow: &Flow, workspace: Option<&Workspace>, input: Map<String
     let viewport_width = positive_int(merged.get("$viewportWidth")).unwrap_or(viewport_width);
     let viewport_height = positive_int(merged.get("$viewportHeight")).unwrap_or(viewport_height);
 
-    merged.insert("$keyboardSpeed".to_owned(), Value::from(keyboard_speed));
+    merged.insert("$keyboardSpeed".to_owned(), json::php_float(keyboard_speed));
     merged.insert("$viewportWidth".to_owned(), Value::from(viewport_width));
     merged.insert("$viewportHeight".to_owned(), Value::from(viewport_height));
 

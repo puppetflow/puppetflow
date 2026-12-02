@@ -62,7 +62,7 @@ pub async fn check_each(arguments: &McpArguments, field: &str, rules: &[Rule<'_>
             .map(|(_, value)| *value)
             .collect();
         let attribute = format!("{field}.{key}");
-        if let Some(message) = failure(&attribute.replace('_', " "), Some(value), rules, &others).await? {
+        if let Some(message) = failure(&attribute, Some(value), rules, &others).await? {
             return Err(invalid(&attribute, &message));
         }
     }
@@ -83,7 +83,7 @@ pub async fn check_each_key(
     for (index, entry) in coerce::array_entries(list) {
         let attribute = format!("{field}.{index}.{key}");
         let value = coerce::array_get(entry, key).filter(|_| coerce::is_array(entry));
-        if let Some(message) = failure(&attribute.replace('_', " "), value, rules, &[]).await? {
+        if let Some(message) = failure(&attribute, value, rules, &[]).await? {
             return Err(invalid(&attribute, &message));
         }
     }

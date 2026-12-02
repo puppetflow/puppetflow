@@ -222,7 +222,10 @@ async fn paginate(
                 attributes.insert("library_locked".to_owned(), Value::Bool(false));
                 Value::Object(attributes)
             });
-            let index = attributes.keys().position(|key| key == "trigger").unwrap_or(attributes.len());
+            let index = attributes
+                .keys()
+                .position(|key| key == "trigger")
+                .unwrap_or(attributes.len());
             attributes.shift_insert(index, "flow".to_owned(), flow);
         }
         array

@@ -365,7 +365,12 @@ fn trigger_json(trigger: &FlowTrigger, flow: &Flow, context: &AuthorizationConte
         &trigger.scope,
         trigger.team_id.as_deref(),
     ) {
-        crate::support::json::insert_after(&mut array, "input_template", "config", trigger.config.clone().unwrap_or(Value::Null));
+        crate::support::json::insert_after(
+            &mut array,
+            "input_template",
+            "config",
+            trigger.config.clone().unwrap_or(Value::Null),
+        );
         crate::support::json::insert_after(&mut array, "is_public", "token", json!(trigger.token));
         array.insert(
             "endpoint_url".to_owned(),

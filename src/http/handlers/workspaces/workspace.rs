@@ -14,7 +14,6 @@ use laravel::validation::{
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use crate::support::like::like;
 use crate::config::puppetflow::Puppetflow;
 use crate::dto::workspace::WorkspaceMutationData;
 use crate::http::handlers::workspaces::shared::{iso8601, names, send_invitation, serialize_proxies, summary};
@@ -37,6 +36,7 @@ use crate::services::workspace::invitation::{self, Invited};
 use crate::services::workspace::limits::Limits;
 use crate::services::workspace::{cascade, managed_proxies, membership, provisioner, registration_approval};
 use crate::support::json::format as php_date;
+use crate::support::like::like;
 use crate::support::{browser_language, identity_email};
 
 const SAFE_REDIRECT_PREFIXES: [&str; 11] = [
@@ -1152,6 +1152,7 @@ async fn mcp_setting(workspace: &Workspace, is_workspace_admin: bool) -> laravel
         None if is_workspace_admin => Some(
             create!(WorkspaceMcpSetting {
                 workspace_id: &workspace.id,
+                enabled: true,
                 ..
             })
             .await?,

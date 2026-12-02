@@ -357,20 +357,29 @@ async fn check(
     }
     let nullable = rules.iter().any(|rule| matches!(rule, Rule::Nullable));
     let numeric = rules.iter().any(|rule| matches!(rule, Rule::Integer));
-    let label = attribute.replace('_', " ");
+    let label = if pattern.contains('*') {
+        attribute.to_owned()
+    } else {
+        attribute.replace('_', " ")
+    };
     let blank = match value {
         None => true,
         Some(Value::String(text)) => text.trim().is_empty(),
         _ => false,
     };
 
+    let mut failed = false;
     for rule in rules {
         if !rule.is_implicit() && (blank || (nullable && value.is_some_and(Value::is_null))) {
+            continue;
+        }
+        if failed && matches!(rule, Rule::Exists { .. } | Rule::Unique { .. }) {
             continue;
         }
         let Some(message) = failure(input, pattern, attribute, &label, value, rule, numeric).await? else {
             continue;
         };
+        failed = true;
         errors.add(attribute, message);
         if rule.is_implicit() {
             break;
@@ -537,12 +546,16 @@ enum Size {
     String,
 }
 
+/// Laravel's `getSize`: a numeric value's own size only under a numeric rule, otherwise its
+/// length, while the message stays the numeric one.
 fn size(value: &Value, numeric: bool) -> (f64, Size) {
     if numeric {
-        return (
-            if is_numeric(value) { numeric_value(value) } else { 0.0 },
-            Size::Numeric,
-        );
+        let size = if is_numeric(value) {
+            numeric_value(value)
+        } else {
+            size(value, false).0
+        };
+        return (size, Size::Numeric);
     }
     match value {
         Value::Array(items) => (items.len() as f64, Size::Array),
