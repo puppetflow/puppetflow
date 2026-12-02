@@ -2,7 +2,7 @@ use serde_json::{Map, Value};
 
 use crate::support::coerce;
 
-/// Top-level fields that `TrimStrings` leaves untrimmed (`bootstrap/app.php`).
+/// Top-level fields that `TrimStrings` leaves untrimmed (see `src/app.rs`).
 const UNTRIMMED: [&str; 2] = ["code", "default_flow_code"];
 
 /// The query string as PHP decodes it (`a[]=1&b[k]=2`), after Laravel's `TrimStrings` and

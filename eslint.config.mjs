@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 export default tseslint.config(
     {
         ignores: [
-            'public/**', 'vendor/**', 'node_modules/**', 'bootstrap/**', 'storage/**',
+            'public/**', 'node_modules/**', 'bootstrap/**', 'storage/**',
             // Local CLI flows (gitignored user code)
             'node/flows/**',
             // Generated artifact (built from node/runtime/ fragments)

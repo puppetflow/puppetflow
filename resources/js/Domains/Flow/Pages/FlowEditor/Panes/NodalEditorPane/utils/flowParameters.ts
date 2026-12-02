@@ -22,11 +22,6 @@ const stableHash = (value: string) => {
     return (hash >>> 0).toString(36);
 };
 
-/**
- * Mirrors NodalCatalogService::flowPortId() in
- * app/Services/Flow/NodalCatalogService.php. Both implementations must
- * produce identical port ids.
- */
 export const getFlowParameterPortId = (path: string[]) => {
     const slug = path
         .join('-')

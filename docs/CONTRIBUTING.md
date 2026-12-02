@@ -54,7 +54,7 @@ Run the checks relevant to the files you changed:
 ```bash
 npm run lint
 npm run build
-composer phpstan
+cargo clippy
 ```
 
 Also verify the affected behavior manually. Do not hide warnings or bypass checks to make a pull request pass.

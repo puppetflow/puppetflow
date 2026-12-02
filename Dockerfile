@@ -126,11 +126,8 @@ COPY --from=frontend-build /app/bootstrap/nodal-compiler ./bootstrap/nodal-compi
 # Includes node/sandbox/run-header.js regenerated from node/runtime/ by the frontend build.
 COPY --from=frontend-build /app/node ./node
 
-# The binary serves public/ as is: the PHP front controller must not be exposed.
-RUN rm -f public/index.php public/.htaccess
-
 # Writable dirs for the application
-RUN mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs data && \
+RUN mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/logs data && \
     ln -s /app/storage/app/public public/storage && \
     chown -R www-data:www-data storage data && \
     chmod -R 775 storage data

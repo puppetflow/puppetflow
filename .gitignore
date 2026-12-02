@@ -11,15 +11,12 @@
 /data/*
 
 # Laravel
-/vendor
 /public/hot
 /public/storage
 /public/build
 /storage/*.key
 /storage/framework/cache/*
 /storage/framework/sessions/*
-/storage/framework/views/*
-/bootstrap/cache/*
 /bootstrap/nodal-compiler/*
 /node/flows/*
 
@@ -30,7 +27,6 @@
 
 # Database
 /database/database.sqlite
-/database/seeders/LocalSeeder.php
 
 # IDE
 .DS_Store

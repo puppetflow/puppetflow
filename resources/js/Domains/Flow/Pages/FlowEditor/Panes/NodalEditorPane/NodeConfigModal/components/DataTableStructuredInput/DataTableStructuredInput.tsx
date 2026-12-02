@@ -53,8 +53,8 @@ const SYSTEM_COLUMNS: DataTableColumn[] = [
     { id: 'updated_at', name: 'updated_at', type: 'datetime' },
 ];
 
-// Runtime operator vocabulary. Mirrors DataTableRowRepository::applyRuntimeCondition()
-// in app/Services/DataTable/DataTableRowRepository.php; keep both in sync.
+// Runtime operator vocabulary. Mirrors runtime_condition() in
+// src/services/data_table/rows.rs; keep both in sync.
 const FILTER_OPERATORS: Record<DataTableColumnType, Array<{ value: string; label: string }>> = {
     string: [
         { value: 'eq', label: 'Equals' },

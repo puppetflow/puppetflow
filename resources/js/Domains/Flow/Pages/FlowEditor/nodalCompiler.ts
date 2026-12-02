@@ -1101,7 +1101,7 @@ export const compileNodalGraphToCode = (graph: NodalGraph, options: CompileNodal
         if (/\b(?:if|for|while)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/.test(trimmed)) return true;
         return /(?:^|\W)(?:else|do)\s*$/.test(trimmed);
     };
-    // Marker injection mirrors app/Services/Flow/RunProgressInstrumenter.php:
+    // Marker injection mirrors src/services/runs/instrumenter.rs:
     // a scanner blanks string/template/comment contents so brace and paren
     // counting stays accurate, and markers are never inserted inside
     // multi-line expressions or brace-less control-flow bodies.

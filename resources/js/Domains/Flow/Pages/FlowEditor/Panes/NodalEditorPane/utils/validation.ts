@@ -390,8 +390,8 @@ function getLoggedMarkerConditionIssues(value: NodeParameterValue | undefined): 
  * Graphs saved before dedicated flow output ports existed configured flow
  * parameters inline (e.g. a login recipe stored as a function value). The
  * compiler still honors those values, so they satisfy the connection
- * requirement. Mirrored by hasLegacyFlowParameterValue() in
- * app/Rules/ValidNodalGraph.php.
+ * requirement. Mirrored by has_legacy_flow_parameter_value() in
+ * src/rules/nodal_graph.rs.
  */
 function hasLegacyFlowParameterValue(
     values: Record<string, NodeParameterValue>,

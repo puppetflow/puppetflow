@@ -14,8 +14,8 @@ interface Props {
     onClear: () => void;
 }
 
-// UI operator vocabulary. Mirrors DataTableRowRepository::filterOperators()
-// in app/Services/DataTable/DataTableRowRepository.php; keep both in sync.
+// UI operator vocabulary. Mirrors filter_operators() in
+// src/services/data_table/rows.rs; keep both in sync.
 const FILTER_OPERATORS: Record<DataTableColumn['type'], string[]> = {
     string: [
         'exists',

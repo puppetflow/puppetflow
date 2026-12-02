@@ -1,5 +1,5 @@
 // Builds node/sandbox/run-header.js by concatenating the ordered fragments in
-// node/runtime/. The generated artifact is committed: PHP copies it into the run
+// node/runtime/. The generated artifact is committed: the server copies it into the run
 // sandbox and the frontend imports it with ?raw for the editor help catalog, so
 // it must stay a plain, flat JS file. Edit the fragments, then run: npm run build:runtime
 //

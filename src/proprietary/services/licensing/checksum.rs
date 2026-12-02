@@ -11,28 +11,11 @@ use sha2::{Digest, Sha256};
 const CACHE_KEY: &str = "license.sfc";
 
 // Generated files (caches, storage, uploads, dependencies) stay out so the checksum only varies with the shipped source.
-const INCLUDE_DIRECTORIES: [&str; 9] = [
-    "app",
-    "bin",
-    "bootstrap",
-    "config",
-    "database",
-    "proprietary",
-    "resources",
-    "routes",
-    "src",
-];
+const INCLUDE_DIRECTORIES: [&str; 6] = ["bin", "bootstrap", "database", "proprietary", "resources", "src"];
 
-const INCLUDE_FILES: [&str; 6] = [
-    "artisan",
-    "composer.json",
-    "LICENSE.md",
-    "LICENSE_PROPRIETARY.md",
-    "main.js",
-    "version.txt",
-];
+const INCLUDE_FILES: [&str; 4] = ["LICENSE.md", "LICENSE_PROPRIETARY.md", "main.js", "version.txt"];
 
-const EXCLUDE_PATH_PARTS: [&str; 4] = ["/bootstrap/cache/", "/node_modules/", "/storage/", "/vendor/"];
+const EXCLUDE_PATH_PARTS: [&str; 2] = ["/node_modules/", "/storage/"];
 
 const EXCLUDE_FILENAME_PARTS: [&str; 2] = [".DS_Store", ".sqlite"];
 
