@@ -1,6 +1,12 @@
-use laravel::http::{Request, StatusCode};
+use std::sync::OnceLock;
+
+use indexmap::IndexMap;
+use laravel::axum::extract::OriginalUri;
+use laravel::config::filesystems::DiskConfig;
+use laravel::http::{Method, Next, Request, StatusCode, header, middleware};
 use laravel::inertia::props;
 use laravel::prelude::*;
+use laravel::routing::RouteTable;
 use serde_json::json;
 
 use crate::config::puppetflow::Puppetflow;
@@ -9,6 +15,141 @@ use crate::http::flash::FlashMessage;
 const ERROR_PAGE: &str = "Dashboard/ErrorPage";
 
 const ERROR_PAGE_STATUSES: [u16; 4] = [403, 404, 500, 503];
+
+/// PHP's `Router::$verbs`, in the order a `405` lists the methods a URI supports.
+const VERBS: [Method; 7] = [
+    Method::GET,
+    Method::HEAD,
+    Method::POST,
+    Method::PUT,
+    Method::PATCH,
+    Method::DELETE,
+    Method::OPTIONS,
+];
+
+/// A path no route matches, so that the fallback answers it.
+const FALLBACK_PATH: &str = "/__fallback__";
+
+/// The methods of the routes at each URI, without the fallbacks.
+static ROUTE_METHODS: OnceLock<matchit::Router<Vec<Method>>> = OnceLock::new();
+
+/// PHP's `MethodNotAllowedHttpException` for a URI that only routes of other methods match.
+#[derive(Debug, thiserror::Error)]
+#[error("The {method} method is not supported for route {path}. Supported methods: {allowed}.")]
+struct MethodNotAllowed {
+    method: Method,
+    path: String,
+    allowed: String,
+}
+
+/// Index the application's routes for [`answer_other_methods`].
+pub fn remember_routes(routes: &RouteTable) {
+    let mut by_uri: IndexMap<&str, Vec<Method>> = IndexMap::new();
+    for route in routes
+        .iter()
+        .filter(|route| route.domain.is_none() && !route.uri.ends_with("{fallback}"))
+    {
+        let methods = by_uri.entry(route.uri.as_str()).or_default();
+        for method in &route.methods {
+            if method == "ANY" {
+                methods.extend(VERBS.iter().cloned());
+            } else if let Ok(method) = Method::from_bytes(method.as_bytes()) {
+                methods.push(method);
+            }
+        }
+    }
+
+    let mut index = matchit::Router::new();
+    for (uri, methods) in by_uri {
+        if let Err(error) = index.insert(uri, methods) {
+            tracing::warn!("route `{uri}` can't be indexed for method fallbacks: {error}");
+        }
+    }
+    let _ = ROUTE_METHODS.set(index);
+}
+
+/// PHP's fallback is a `GET` route of every URI, so a `GET` or `HEAD` request of a URI that only
+/// routes of other methods match gets the fallback, and every other method a `405` that lists
+/// `GET` and `HEAD` with the methods of the URI's routes, before any route middleware runs.
+#[middleware]
+pub async fn answer_other_methods(request: Request, next: Next) -> laravel::Result<Response> {
+    let Some(routes) = ROUTE_METHODS.get() else {
+        return Ok(next.run(request).await);
+    };
+    let method = request.method().clone();
+    let methods = routes
+        .at(request.path())
+        .map(|matched| matched.value.as_slice())
+        .unwrap_or_default();
+    let accepts = |verb: &Method| methods.contains(verb) || (*verb == Method::HEAD && methods.contains(&Method::GET));
+    if accepts(&method) || serves_storage(request.path()) {
+        return Ok(next.run(request).await);
+    }
+    if method == Method::GET || method == Method::HEAD {
+        if methods.is_empty() || routes.at(FALLBACK_PATH).is_ok() {
+            return Ok(next.run(request).await);
+        }
+        return Ok(next.run(to_fallback(request)).await);
+    }
+
+    let allowed: Vec<&str> = VERBS
+        .iter()
+        .filter(|verb| **verb != method && (accepts(verb) || **verb == Method::GET || **verb == Method::HEAD))
+        .map(Method::as_str)
+        .collect();
+    if method == Method::OPTIONS {
+        return Ok((
+            [
+                (header::ALLOW, allowed.join(",")),
+                (header::CONTENT_TYPE, "text/html; charset=utf-8".to_owned()),
+            ],
+            "",
+        )
+            .into_response());
+    }
+
+    let path = request.path().trim_matches('/');
+    let allowed = allowed.join(", ");
+    Err(laravel::Error::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        MethodNotAllowed {
+            method,
+            path: if path.is_empty() { "/" } else { path }.to_owned(),
+            allowed: allowed.clone(),
+        },
+    )
+    .with_header(header::ALLOW, allowed))
+}
+
+/// The request, routed to the fallback while its handlers and middleware still see its own URI.
+fn to_fallback(request: Request) -> Request {
+    let mut request = request.into_http();
+    let original = request.uri().clone();
+    let fallback = match original.query() {
+        Some(query) => format!("{FALLBACK_PATH}?{query}"),
+        None => FALLBACK_PATH.to_owned(),
+    };
+    request.extensions_mut().get_or_insert_with(|| OriginalUri(original));
+    if let Ok(fallback) = fallback.parse() {
+        *request.uri_mut() = fallback;
+    }
+
+    Request::from_http(request)
+}
+
+/// Whether the framework serves a local disk's files at the path, ahead of the fallback.
+fn serves_storage(path: &str) -> bool {
+    laravel::config().filesystems.disks.values().any(|disk| {
+        let DiskConfig::Local(local) = disk else {
+            return false;
+        };
+        local
+            .mount
+            .as_deref()
+            .and_then(|mount| path.strip_prefix(mount))
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
 
 /// A production run refused because the subscription cycle's run quota is used up.
 #[derive(Debug, thiserror::Error)]
@@ -77,7 +218,7 @@ pub fn render_error_page(response: Response, error: &laravel::Error, request: &R
 }
 
 /// Laravel's `errors::minimal` views, for the statuses that have one and a server failure doesn't
-/// replace with the debug page.
+/// replace with the debug page, and Symfony's page for the other client errors.
 fn minimal_page(response: Response, error: &laravel::Error) -> Response {
     let status = response.status();
     let title = match status.as_u16() {
@@ -88,14 +229,12 @@ fn minimal_page(response: Response, error: &laravel::Error) -> Response {
         419 => "Page Expired",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
+        _ if status.is_client_error() && !laravel::config().app.debug && is_html(&response) => {
+            return exception_page(response);
+        }
         _ => return response,
     };
-    let is_html = response
-        .headers()
-        .get(laravel::http::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("text/html"));
-    if !is_html {
+    if !is_html(&response) {
         return response;
     }
 
@@ -115,8 +254,35 @@ fn minimal_page(response: Response, error: &laravel::Error) -> Response {
         .replace("__CODE__", status.as_str())
         .replace("__MESSAGE__", &message);
 
+    with_page(response, page)
+}
+
+/// Symfony's page for an HTTP error without a Laravel view, such as a `405`, outside debug mode.
+fn exception_page(response: Response) -> Response {
+    let status = response.status();
+    let reason = match status.as_u16() {
+        413 => "Content Too Large",
+        422 => "Unprocessable Content",
+        _ => status.canonical_reason().unwrap_or_default(),
+    };
+    let page = include_str!("exception_page.html")
+        .replace("__STATUS_TEXT__", &escape_html(reason))
+        .replace("__CODE__", status.as_str());
+
+    with_page(response, page)
+}
+
+fn is_html(response: &Response) -> bool {
+    response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"))
+}
+
+fn with_page(response: Response, page: String) -> Response {
     let (mut parts, _) = response.into_http().into_parts();
-    parts.headers.remove(laravel::http::header::CONTENT_LENGTH);
+    parts.headers.remove(header::CONTENT_LENGTH);
     let body = page.into_response().into_http().into_body();
     Response::from_http(laravel::axum::http::Response::from_parts(parts, body))
 }

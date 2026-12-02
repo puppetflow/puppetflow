@@ -21,7 +21,7 @@ pub use api_keys::authenticate_api_key;
 pub use bearer_user::BearerGuard;
 pub use bound_model::name_missing_bound_model;
 pub use fragment_redirect::keep_fragment_redirects;
-pub use inertia::{HandleInertiaRequests, share_root_view_data};
+pub use inertia::{HandleInertiaRequests, share_root_view_data, without_head_prop};
 pub use license::ensure_valid_license;
 pub use mcp_oauth::authenticate_mcp_oauth;
 pub use mcp_tokens::{McpAccess, authenticate_mcp_token};

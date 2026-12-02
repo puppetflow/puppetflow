@@ -87,6 +87,17 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 }
 
+/// Leaves out the `head` prop that the framework adds to every page, which PHP's pages don't have.
+/// The root view still renders the head from the request's context.
+#[middleware]
+pub async fn without_head_prop(request: Request, next: Next) -> laravel::Result<Response> {
+    if let Some(inertia) = request.extension::<inertia_core::Inertia>() {
+        inertia.before_render(|_, _| Ok(()));
+    }
+
+    Ok(next.run(request).await)
+}
+
 /// Shares the root view's `locale`, `timezone` and `branding` on full page loads.
 #[middleware]
 pub async fn share_root_view_data(request: Request, next: Next) -> laravel::Result<Response> {

@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use http::header::CONTENT_TYPE;
 use http::{Extensions, HeaderMap, StatusCode, Version};
 use laravel::config::{Config, Section};
@@ -15,7 +17,7 @@ use crate::http::errors;
 use crate::http::middleware::{
     HandleInertiaRequests, add_security_headers, authenticate_safe_mode_user, ensure_active_sso_session,
     ensure_valid_license, keep_fragment_redirects, name_missing_bound_model, order_wildcard_errors,
-    share_root_view_data,
+    share_root_view_data, without_head_prop,
 };
 use crate::models::User;
 use crate::proprietary::authorization::share_session_with_policies;
@@ -54,7 +56,23 @@ pub fn configure() -> ApplicationBuilder {
 }
 
 pub fn create() -> Application {
-    configure().create()
+    let application = configure().create();
+    errors::remember_routes(application.routes());
+    application
+}
+
+/// Run the console command given on the command line, or serve the application.
+pub fn run() -> ExitCode {
+    match configure().try_create() {
+        Ok(application) => {
+            errors::remember_routes(application.routes());
+            application.run()
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// The reverse proxies whose `X-Forwarded-*` headers are believed.
@@ -98,6 +116,7 @@ fn configure_middleware(middleware: &mut MiddlewareConfig, config: &Config) {
                 .compress_when(SizeAbove::new(256).and(compressible_content_type)),
         ))
         .append(order_wildcard_errors)
+        .append(errors::answer_other_methods)
         .web(|web| {
             web.append(share_session_with_policies)
                 .append(ensure_valid_license)
@@ -106,7 +125,8 @@ fn configure_middleware(middleware: &mut MiddlewareConfig, config: &Config) {
                 .append(share_root_view_data)
                 .append(keep_fragment_redirects)
                 .append(name_missing_bound_model)
-                .append(inertia::middleware(HandleInertiaRequests));
+                .append(inertia::middleware(HandleInertiaRequests))
+                .append(without_head_prop);
         })
         .api(|api| {
             api.append(ensure_valid_license);

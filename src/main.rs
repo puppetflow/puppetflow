@@ -14,5 +14,5 @@ fn main() -> ExitCode {
         unsafe { std::env::set_var("RUST_MIN_STACK", MIN_THREAD_STACK_BYTES) };
     }
 
-    app::configure().run()
+    app::run()
 }
