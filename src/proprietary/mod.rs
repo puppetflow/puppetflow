@@ -3,6 +3,7 @@
 pub mod authorization;
 pub mod dto;
 pub mod enums;
+pub mod http;
 pub mod models;
 pub mod policies;
 pub mod services;
