@@ -1,14 +1,17 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // GET    /workspace/create                                        workspace.create                              Workspace\WorkspaceController@create
-    // POST   /workspace                                               workspace.store                               Workspace\WorkspaceController@store
-    // POST   /workspace/{workspace}/switch                            workspace.switch                              Workspace\WorkspaceController@switch
-    // PUT    /workspace/transfer-ownership                            workspace.transfer-ownership                  Workspace\WorkspaceController@transferOwnership
-    // GET    /workspace/settings                                      workspace.settings                            Workspace\WorkspaceController@settings
-    // GET    /workspace/members                                       workspace.members                             Workspace\WorkspaceController@members
-    // GET    /workspace/users-search                                  workspace.users-search                        Workspace\WorkspaceController@usersSearch
-    // PUT    /workspace                                               workspace.update                              Workspace\WorkspaceController@update
+use crate::http::handlers::workspaces::{proxies, workspace};
+use crate::proprietary::http::handlers::workspaces::{private_libraries, teams};
+
+pub fn web(route: &mut Router) {
+    route.get("/workspace/create", workspace::create);
+    route.post("/workspace", workspace::store);
+    route.post("/workspace/{workspace}/switch", workspace::switch);
+    route.put("/workspace/transfer-ownership", workspace::transfer_ownership);
+    route.get("/workspace/settings", workspace::settings);
+    route.get("/workspace/members", workspace::members);
+    route.get("/workspace/users-search", workspace::users_search);
+    route.put("/workspace", workspace::update);
     // PUT    /workspace/mcp                                           workspace.mcp.update                          Workspace\WorkspaceMcpController@update
     // POST   /workspace/mcp/tokens                                    workspace.mcp.tokens.store                    Workspace\WorkspaceMcpController@storeToken
     // DELETE /workspace/mcp/tokens/{token}                            workspace.mcp.tokens.revoke                   Workspace\WorkspaceMcpController@revokeToken
@@ -17,35 +20,59 @@ pub fn web(_route: &mut Router) {
     // DELETE /workspace/mcp/oauth-connections/{connection}            workspace.mcp.oauthConnections.revoke         Workspace\WorkspaceMcpController@revokeOauthConnection
     // PUT    /workspace/mcp/flows/{flow}                              workspace.mcp.flows.update                    Workspace\WorkspaceMcpController@updateFlow
     // PUT    /workspace/mcp/flows                                     workspace.mcp.flows.bulk                      Workspace\WorkspaceMcpController@bulkUpdateFlows
-    // POST   /workspace/private-libraries                             workspace.private-libraries.store             Workspace\PrivateLibraryController@store
-    // PUT    /workspace/private-libraries/{privateLibrary}            workspace.private-libraries.update            Workspace\PrivateLibraryController@update
-    // POST   /workspace/private-libraries/{privateLibrary}/refresh    workspace.private-libraries.refresh           Workspace\PrivateLibraryController@refresh
-    // DELETE /workspace/private-libraries/{privateLibrary}            workspace.private-libraries.destroy           Workspace\PrivateLibraryController@destroy
-    // POST   /workspace/proxies/test                                  workspace.proxies.test                        Workspace\WorkspaceProxyController@test
-    // POST   /workspace/proxies/{workspaceProxy}/test                 workspace.proxies.test-existing               Workspace\WorkspaceProxyController@testExisting
-    // POST   /workspace/proxies/detect-country                        workspace.proxies.detect-country              Workspace\WorkspaceProxyController@detectCountry
-    // POST   /workspace/proxies/{workspaceProxy}/detect-country       workspace.proxies.detect-existing-country     Workspace\WorkspaceProxyController@detectExistingCountry
-    // POST   /workspace/proxies                                       workspace.proxies.store                       Workspace\WorkspaceProxyController@store
-    // PUT    /workspace/proxies/{workspaceProxy}                      workspace.proxies.update                      Workspace\WorkspaceProxyController@update
-    // DELETE /workspace/proxies/{workspaceProxy}                      workspace.proxies.destroy                     Workspace\WorkspaceProxyController@destroy
-    // POST   /workspace/icon                                          workspace.icon                                Workspace\WorkspaceController@updateIcon
-    // DELETE /workspace                                               workspace.destroy                             Workspace\WorkspaceController@destroy
-    // DELETE /workspace/icon                                          workspace.icon.destroy                        Workspace\WorkspaceController@destroyIcon
-    // POST   /workspace/members                                       workspace.members.add                         Workspace\WorkspaceController@addMember
-    // DELETE /workspace/members/bulk-delete                           workspace.members.bulk-delete                 Workspace\WorkspaceController@removeMembers
-    // PUT    /workspace/members/{userId}                              workspace.members.update                      Workspace\WorkspaceController@updateMember
-    // DELETE /workspace/members/{userId}                              workspace.members.remove                      Workspace\WorkspaceController@removeMember
-    // POST   /workspace/invitations/{invitationId}/resend             workspace.invitations.resend                  Workspace\WorkspaceController@resendInvitation
-    // POST   /workspace/invitations/{invitationId}/validate           workspace.invitations.validate                Workspace\WorkspaceController@validateInvitation
-    // DELETE /workspace/invitations/{invitationId}                    workspace.invitations.cancel                  Workspace\WorkspaceController@cancelInvitation
-    // POST   /workspace/registration-requests/{registrationRequestId}/approve  workspace.registration-requests.approve  Workspace\WorkspaceController@approveRegistrationRequest
-    // DELETE /workspace/registration-requests/{registrationRequestId}          workspace.registration-requests.reject   Workspace\WorkspaceController@rejectRegistrationRequest
-    // GET    /workspace/teams-search                                  workspace.teams-search                        Workspace\TeamController@search
-    // POST   /workspace/teams                                         workspace.teams.store                         Workspace\TeamController@store
-    // DELETE /workspace/teams/bulk-delete                             workspace.teams.bulk-delete                   Workspace\TeamController@destroyBatch
-    // PUT    /workspace/teams/{teamId}                                workspace.teams.update                        Workspace\TeamController@update
-    // DELETE /workspace/teams/{teamId}                                workspace.teams.destroy                       Workspace\TeamController@destroy
-    // POST   /workspace/teams/{teamId}/invitations                    workspace.teams.invitations.store             Workspace\TeamController@inviteMember
-    // POST   /workspace/teams/{teamId}/members                        workspace.teams.members.add                   Workspace\TeamController@addMember
-    // DELETE /workspace/teams/{teamId}/members/{userId}               workspace.teams.members.remove                Workspace\TeamController@removeMember
+    route.post("/workspace/private-libraries", private_libraries::store);
+    route.put(
+        "/workspace/private-libraries/{private_library}",
+        private_libraries::update,
+    );
+    route.post(
+        "/workspace/private-libraries/{private_library}/refresh",
+        private_libraries::refresh,
+    );
+    route.delete(
+        "/workspace/private-libraries/{private_library}",
+        private_libraries::destroy,
+    );
+    route.post("/workspace/proxies/test", proxies::test);
+    route.post("/workspace/proxies/{workspace_proxy}/test", proxies::test_existing);
+    route.post("/workspace/proxies/detect-country", proxies::detect_country);
+    route.post(
+        "/workspace/proxies/{workspace_proxy}/detect-country",
+        proxies::detect_existing_country,
+    );
+    route.post("/workspace/proxies", proxies::store);
+    route.put("/workspace/proxies/{workspace_proxy}", proxies::update);
+    route.delete("/workspace/proxies/{workspace_proxy}", proxies::destroy);
+    route.post("/workspace/icon", workspace::update_icon);
+    route.delete("/workspace", workspace::destroy);
+    route.delete("/workspace/icon", workspace::destroy_icon);
+    route.post("/workspace/members", workspace::add_member);
+    route.delete("/workspace/members/bulk-delete", workspace::remove_members);
+    route.put("/workspace/members/{user_id}", workspace::update_member);
+    route.delete("/workspace/members/{user_id}", workspace::remove_member);
+    route.post(
+        "/workspace/invitations/{invitation_id}/resend",
+        workspace::resend_invitation,
+    );
+    route.post(
+        "/workspace/invitations/{invitation_id}/validate",
+        workspace::validate_invitation,
+    );
+    route.delete("/workspace/invitations/{invitation_id}", workspace::cancel_invitation);
+    route.post(
+        "/workspace/registration-requests/{registration_request_id}/approve",
+        workspace::approve_registration_request,
+    );
+    route.delete(
+        "/workspace/registration-requests/{registration_request_id}",
+        workspace::reject_registration_request,
+    );
+    route.get("/workspace/teams-search", teams::search);
+    route.post("/workspace/teams", teams::store);
+    route.delete("/workspace/teams/bulk-delete", teams::destroy_batch);
+    route.put("/workspace/teams/{team_id}", teams::update);
+    route.delete("/workspace/teams/{team_id}", teams::destroy);
+    route.post("/workspace/teams/{team_id}/invitations", teams::invite_member);
+    route.post("/workspace/teams/{team_id}/members", teams::add_member);
+    route.delete("/workspace/teams/{team_id}/members/{user_id}", teams::remove_member);
 }
