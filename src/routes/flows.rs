@@ -1,34 +1,40 @@
 use laravel::prelude::*;
 
-pub fn web(_route: &mut Router) {
-    // POST   /flows/batch-delete                                      flows.destroyBatch             Flow\FlowBatchController@destroy
+use crate::http::handlers::flows::{
+    actions, batch, content, duplication, flows, icons, placement, repository_links, versions,
+};
+use crate::http::handlers::folders::folders;
+
+pub fn web(route: &mut Router) {
+    route.post("/flows/batch-delete", batch::destroy);
     // GET    /flows/runs                                              flows.runs.page                Flow\FlowRunsPageController (invokable)
     // DELETE /flows/runs/batch-delete                                 flows.runs.page.destroyBatch   Flow\FlowRunsPageController@destroyBatch
-    // GET    /flows/import-mailboxes                                  flows.importMailboxes          Flow\FlowController@importMailboxOptions
-    // GET    /flows                                                   flows.index                    Flow\FlowController@index
-    // GET    /flows/create                                            flows.create                   Flow\FlowController@create
-    // POST   /flows                                                   flows.store                    Flow\FlowController@store
-    // GET    /flows/{flow}                                            flows.show                     Flow\FlowController@show
-    // PUT|PATCH /flows/{flow}                                         flows.update                   Flow\FlowController@update
-    // DELETE /flows/{flow}                                            flows.destroy                  Flow\FlowController@destroy
-    // GET    /flows/{flow}/version                                    flows.version                  Flow\FlowContentController@version
-    // GET    /flows/{flow}/export-inputs                              flows.exportInputs             Flow\FlowContentController@exportInputs
-    // PUT    /flows/{flow}/code                                       flows.code.update              Flow\FlowContentController@updateCode
-    // POST   /flows/{flow}/publish                                    flows.publish                  Flow\FlowContentController@publish
-    // POST   /flows/{flow}/unpublish                                  flows.unpublish                Flow\FlowContentController@unpublish
-    // GET    /flows/{flow}/versions                                   flows.versions.index           Flow\FlowVersionController@index
-    // GET    /flows/{flow}/versions/{flowVersion}                     flows.versions.show            Flow\FlowVersionController@show
-    // POST   /flows/{flow}/versions/{flowVersion}/restore             flows.versions.restore         Flow\FlowVersionController@restore
-    // POST   /flows/{flow}/versions/{flowVersion}/publish             flows.versions.publish         Flow\FlowVersionController@publish
-    // PUT    /flows/{flow}/input                                      flows.input.save               Flow\FlowContentController@saveInput
-    // PATCH  /flows/{flow}/move                                       flows.move                     Flow\FlowPlacementController@move
-    // POST   /flows/{flow}/duplicate                                  flows.duplicate                Flow\FlowDuplicationController (invokable)
-    // POST   /flows/{flow}/icon                                       flows.icon                     Flow\FlowIconController@store
-    // DELETE /flows/{flow}/icon                                       flows.icon.destroy             Flow\FlowIconController@destroy
-    // DELETE /flows/{flow}/cookies                                    flows.cookies.clear            Flow\FlowContentController@clearCookies
-    // PUT    /flows/{flow}/visibility                                 flows.visibility               Flow\FlowPlacementController@updateVisibility
-    // POST   /flows/{flow}/library-check-update                       flows.library.checkUpdate      Flow\FlowContentController@checkLibrary
-    // POST   /flows/{flow}/library-update                             flows.library.update           Flow\FlowContentController@updateLibrary
+    route.get("/flows/import-mailboxes", flows::import_mailbox_options);
+    route.get("/flows", flows::index);
+    route.get("/flows/create", flows::create);
+    route.post("/flows", flows::store);
+    route.get("/flows/{flow}", flows::show);
+    route.put("/flows/{flow}", flows::update);
+    route.patch("/flows/{flow}", flows::update);
+    route.delete("/flows/{flow}", flows::destroy);
+    route.get("/flows/{flow}/version", content::version);
+    route.get("/flows/{flow}/export-inputs", content::export_inputs);
+    route.put("/flows/{flow}/code", content::update_code);
+    route.post("/flows/{flow}/publish", content::publish);
+    route.post("/flows/{flow}/unpublish", content::unpublish);
+    route.get("/flows/{flow}/versions", versions::index);
+    route.get("/flows/{flow}/versions/{flow_version}", versions::show);
+    route.post("/flows/{flow}/versions/{flow_version}/restore", versions::restore);
+    route.post("/flows/{flow}/versions/{flow_version}/publish", versions::publish);
+    route.put("/flows/{flow}/input", content::save_input);
+    route.patch("/flows/{flow}/move", placement::move_flow);
+    route.post("/flows/{flow}/duplicate", duplication::duplicate);
+    route.post("/flows/{flow}/icon", icons::store);
+    route.delete("/flows/{flow}/icon", icons::destroy);
+    route.delete("/flows/{flow}/cookies", content::clear_cookies);
+    route.put("/flows/{flow}/visibility", placement::update_visibility);
+    route.post("/flows/{flow}/library-check-update", content::check_library);
+    route.post("/flows/{flow}/library-update", content::update_library);
     // POST   /flows/{flow}/run                                        flows.run                      Flow\FlowRunController@store
     // GET    /flows/{flow}/runs                                       flows.runs.index               Flow\FlowRunController@index
     // GET    /flows/{flow}/runs/{run}                                 flows.runs.show                Flow\FlowRunController@show
@@ -50,10 +56,10 @@ pub fn web(_route: &mut Router) {
     // DELETE /flows/{flow}/triggers/bulk-delete                       triggers.bulk-delete           Flow\FlowTriggerController@destroyBatch
     // PUT    /triggers/{trigger}                                      triggers.update                Flow\FlowTriggerController@update
     // DELETE /triggers/{trigger}                                      triggers.destroy               Flow\FlowTriggerController@destroy
-    // POST   /flows/{flow}/actions                                    actions.store                  Flow\FlowActionController@store
-    // DELETE /flows/{flow}/actions/bulk-delete                        actions.bulk-delete            Flow\FlowActionController@destroyBatch
-    // PUT    /actions/{action}                                        actions.update                 Flow\FlowActionController@update
-    // DELETE /actions/{action}                                        actions.destroy                Flow\FlowActionController@destroy
+    route.post("/flows/{flow}/actions", actions::store);
+    route.delete("/flows/{flow}/actions/bulk-delete", actions::destroy_batch);
+    route.put("/actions/{flow_action}", actions::update);
+    route.delete("/actions/{flow_action}", actions::destroy);
     // GET    /flows/{flow}/mailbox-watchers                           mailbox-watchers.index         Flow\MailboxWatcherController@index
     // POST   /flows/{flow}/mailbox-watchers                           mailbox-watchers.store         Flow\MailboxWatcherController@store
     // GET    /flows/{flow}/mailbox-watchers/suggestions               mailbox-watchers.suggestions   Flow\MailboxWatcherController@suggestions
@@ -61,12 +67,12 @@ pub fn web(_route: &mut Router) {
     // DELETE /flows/{flow}/mailbox-watchers/bulk-delete               mailbox-watchers.bulk-delete   Flow\MailboxWatcherController@destroyBatch
     // PUT    /flows/{flow}/mailbox-watchers/{watcher}                 mailbox-watchers.update        Flow\MailboxWatcherController@update
     // DELETE /flows/{flow}/mailbox-watchers/{watcher}                 mailbox-watchers.destroy       Flow\MailboxWatcherController@destroy
-    // POST   /folders                                                 folders.store                  Folder\FolderController@store
-    // PUT    /folders/{folder}                                        folders.update                 Folder\FolderController@update
-    // PATCH  /folders/{folder}/move                                   folders.move                   Folder\FolderController@move
-    // DELETE /folders/{folder}                                        folders.destroy                Folder\FolderController@destroy
-    // POST   /flows/{flow}/repository-link                            flows.repositoryLink.save      Flow\FlowRepositoryLinkController@store
-    // DELETE /flows/{flow}/repository-link                            flows.repositoryLink.remove    Flow\FlowRepositoryLinkController@destroy
+    route.post("/folders", folders::store);
+    route.put("/folders/{folder}", folders::update);
+    route.patch("/folders/{folder}/move", folders::move_folder);
+    route.delete("/folders/{folder}", folders::destroy);
+    route.post("/flows/{flow}/repository-link", repository_links::store);
+    route.delete("/flows/{flow}/repository-link", repository_links::destroy);
 }
 
 /// Under `/api`, throttled by `TRIGGER_RATE_LIMIT_PER_MINUTE`.
