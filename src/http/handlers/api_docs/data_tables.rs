@@ -277,6 +277,51 @@ pub fn paths() -> Value {
                     .spread(&standard_errors),
             },
         },
+        "/data-tables/{dataTable}/export": {
+            "get": {
+                "tags": ["Data Tables"],
+                "summary": "Export a Data Table",
+                "description": "Streams the matching rows as a file attachment named after the table, newest first. Each record holds id, one field per column (by name), created_at and updated_at. Filters use bracket-style query parameters, as on the row list.",
+                "operationId": "exportDataTable",
+                "parameters": [
+                    table,
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "schema": { "type": "string", "enum": ["csv", "json", "xml"], "default": "csv" },
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "style": "deepObject",
+                        "explode": true,
+                        "schema": { "type": "array", "maxItems": 20, "items": { "$ref": "#/components/schemas/DataTableFilter" } },
+                    },
+                    {
+                        "name": "match_type",
+                        "in": "query",
+                        "schema": { "type": "string", "enum": ["all", "any"], "default": "all" },
+                    },
+                    {
+                        "name": "ids[]",
+                        "in": "query",
+                        "description": "Restricts the export to these row IDs (up to 1000).",
+                        "schema": { "type": "array", "maxItems": 1000, "items": { "type": "integer", "minimum": 1 } },
+                    },
+                ],
+                "responses": json!({
+                    "200": {
+                        "description": "Export file.",
+                        "content": {
+                            "text/csv": { "schema": { "type": "string", "format": "binary" } },
+                            "application/json": { "schema": { "type": "array", "items": { "type": "object" } } },
+                            "application/xml": { "schema": { "type": "string", "format": "binary" } },
+                        },
+                    },
+                })
+                    .spread(&standard_errors),
+            },
+        },
         "/data-tables/{dataTable}/columns": {
             "get": {
                 "tags": ["Data Tables"],

@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowRun } from '@/Domains/Flow/types';
+import type { HelpEntryDef } from '@/Domains/Flow/Pages/FlowEditor/types';
 import { formatRunStorage } from '@/Domains/Flow/Pages/FlowEditor/utils/format';
 import type { CanvasNode, NodeParameterValue } from '../types';
 import type { NodalAutocompleteContext } from '../utils/staticAnalysis';
@@ -44,10 +45,12 @@ interface NodeConfigModalProps {
     isFinallyNode?: boolean;
     readOnly?: boolean;
     snippetsRefreshing?: boolean;
+    callEntries?: HelpEntryDef[];
     onRefreshSnippets?: () => void;
     onClose: () => void;
     onUpdateValue: (nodeId: string, key: string, value: NodeParameterValue) => void;
     onRenameNode: (nodeId: string, label: string) => void;
+    onReplaceCall?: (nodeId: string, entry: HelpEntryDef) => void;
     onNavigateNode?: (node: CanvasNode) => void;
 }
 
@@ -154,10 +157,12 @@ export default function NodeConfigModal({
     isFinallyNode = false,
     readOnly,
     snippetsRefreshing = false,
+    callEntries,
     onRefreshSnippets,
     onClose,
     onUpdateValue,
     onRenameNode,
+    onReplaceCall,
     onNavigateNode,
 }: NodeConfigModalProps) {
     const pointerStartedOnBackdropRef = useRef(false);
@@ -299,7 +304,9 @@ export default function NodeConfigModal({
                         currentSiteUrl={currentSiteUrl}
                         readOnly={readOnly}
                         snippetsRefreshing={snippetsRefreshing}
+                        callEntries={callEntries}
                         onRefreshSnippets={onRefreshSnippets}
+                        onReplaceCall={onReplaceCall ? nextEntry => onReplaceCall(node.id, nextEntry) : undefined}
                         onLabelChange={setLabelDraft}
                         onCommitLabel={commitLabel}
                         onClose={handleClose}

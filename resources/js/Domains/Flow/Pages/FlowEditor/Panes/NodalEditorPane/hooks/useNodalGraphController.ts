@@ -103,6 +103,7 @@ export function useNodalGraphController({
     } = useCanvasViewport(canvasRef, visibleNodes, graphContext === 'function' ? FUNCTION_VIEWPORT_FIT : undefined);
     const {
         activeCategoryKey,
+        callEntries,
         pickerOpen,
         refreshSnippets,
         search,
@@ -146,6 +147,7 @@ export function useNodalGraphController({
     return {
         activeCategoryKey,
         activatePane,
+        callEntries,
         canvasMode,
         canvasRef,
         centerViewportOnNodes,

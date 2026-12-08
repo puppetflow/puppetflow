@@ -1,5 +1,5 @@
 use laravel::auth::Authenticated;
-use laravel::http::StatusCode;
+use laravel::http::{Download, StatusCode};
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
@@ -7,6 +7,8 @@ use super::input::{self, Rule};
 use super::{api_data_table, api_row_id, json_status};
 use crate::models::User;
 use crate::policies::Ability;
+use crate::services::data_table::columns_of;
+use crate::services::data_table::export;
 use crate::services::data_table::rows::{self, RuntimeFilter};
 
 const FILTER_OPERATORS: [&str; 12] = [
@@ -287,6 +289,56 @@ pub async fn destroy_filtered(
         "deleted": affected_count(&rows, dry_run),
         "rows": rows,
     })))
+}
+
+/// Streams every matching row as a CSV, JSON or XML file named after the table.
+pub async fn export(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<DataTableParams>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let table = api_data_table(&params.data_table, &user, Ability::View).await?;
+    let input = input::all(&request);
+    let mut rules = filter_rules(false);
+    rules.extend([
+        ("format", vec![Rule::Sometimes, Rule::one_of(export::FORMATS)]),
+        ("ids", vec![Rule::Sometimes, Rule::Array, Rule::Min(1), Rule::Max(1000)]),
+        (
+            "ids.*",
+            vec![Rule::Required, Rule::Integer, Rule::Min(1), Rule::Distinct],
+        ),
+    ]);
+    input::validate(&input, rules).await?;
+
+    let format = input::string(&input, "format").unwrap_or_else(|| "csv".to_owned());
+    let row_ids: Option<Vec<i64>> = input.get("ids").filter(|ids| !ids.is_null()).map(|ids| {
+        list_values(Some(ids))
+            .iter()
+            .filter_map(|id| match id {
+                Value::Number(number) => number.as_i64(),
+                Value::String(text) => text.trim().parse().ok(),
+                _ => None,
+            })
+            .collect()
+    });
+    let columns = columns_of(&table).await?;
+    let rows = rows::export_rows_named(
+        &table,
+        &internal_filters(&input),
+        internal_match_type(&input),
+        row_ids.as_deref(),
+    )
+    .await?;
+    let filename = export::filename(&table.name, &table.id, &format);
+    let disposition = format!("attachment; filename={filename}");
+
+    Ok(Download::try_stream(
+        filename,
+        export::write(&format, rows, columns, table.name.clone()),
+    )
+    .content_type(export::content_type(&format))
+    .into_response()
+    .with_headers([("content-disposition", disposition)]))
 }
 
 fn filter_rules(require_filters: bool) -> Vec<(&'static str, Vec<Rule>)> {

@@ -137,6 +137,12 @@ export const SnippetLabel = styled.span`
     color: ${({ theme }) => theme.colors.text.tertiary};
 `;
 
+export const CallSelect = styled.div`
+    flex: 0 1 auto;
+    min-width: 160px;
+    max-width: 280px;
+`;
+
 export const SnippetVersion = styled.strong`
     flex-shrink: 0;
     padding: 1px 6px;

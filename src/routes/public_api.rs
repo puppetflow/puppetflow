@@ -50,6 +50,7 @@ pub fn api(route: &mut Router) {
     route.put("/data-tables/{data_table}", data_tables::update);
     route.patch("/data-tables/{data_table}", data_tables::update);
     route.delete("/data-tables/{data_table}", data_tables::destroy);
+    route.get("/data-tables/{data_table}/export", data_table_rows::export);
 
     route.get("/data-tables/{data_table}/columns", data_table_columns::index);
     route.post("/data-tables/{data_table}/columns", data_table_columns::store);

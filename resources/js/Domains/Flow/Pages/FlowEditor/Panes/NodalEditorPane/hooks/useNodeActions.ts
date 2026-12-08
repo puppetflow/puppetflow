@@ -49,7 +49,7 @@ export function useNodeActions(options: UseNodeActionsOptions) {
         updateStickyNote,
         updateStickyNoteColor,
     } = useStickyNoteActions({ ...options, recordBurstHistory });
-    const { updateNodeValue } = useNodeUpdateActions({
+    const { replaceNodeCall, updateNodeValue } = useNodeUpdateActions({
         ...options,
         recordBurstHistory,
     });
@@ -78,6 +78,7 @@ export function useNodeActions(options: UseNodeActionsOptions) {
         duplicateSelectedNodes,
         pasteNodesFromClipboard,
         renameNode,
+        replaceNodeCall,
         swapSelectedNodes,
         toggleNodeDeactivation,
         toggleNodeOrSelectionDeactivation,

@@ -24,6 +24,7 @@ export default function NodalEditorOverlays({ controller }: NodalEditorOverlaysP
         activeCategoryKey,
         addNode,
         addStickyNote,
+        callEntries,
         canvasMode,
         canvasRef,
         canvasViewActions,
@@ -55,6 +56,7 @@ export default function NodalEditorOverlays({ controller }: NodalEditorOverlaysP
         refreshSnippets,
         releaseMiniMap,
         renameNode,
+        replaceNodeCall,
         resolvedTheme,
         runProgress,
         search,
@@ -234,10 +236,12 @@ export default function NodalEditorOverlays({ controller }: NodalEditorOverlaysP
                     isFinallyNode={editingNodeIsFinally}
                     readOnly={readOnly}
                     snippetsRefreshing={snippetsRefreshing}
+                    callEntries={callEntries}
                     onRefreshSnippets={refreshSnippets}
                     onClose={canvasViewActions.closeNodeConfig}
                     onUpdateValue={updateNodeValue}
                     onRenameNode={renameNode}
+                    onReplaceCall={replaceNodeCall}
                     onNavigateNode={setEditingNode}
                 />
             )}

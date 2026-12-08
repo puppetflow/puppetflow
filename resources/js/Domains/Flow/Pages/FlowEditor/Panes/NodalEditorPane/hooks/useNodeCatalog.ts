@@ -90,11 +90,21 @@ export function useNodeCatalog({ nodes, setNodes }: UseNodeCatalogOptions) {
 
     const activeCategory = NODE_CATEGORIES.find(category => category.key === activeCategoryKey) ?? FALLBACK_CATEGORY;
 
+    const callableSnippetEntries = useMemo(
+        () => snippetEntries.filter(entry => !NATIVE_HELPER_REFERENCES.has(entry.name.replace(/^\$\$/, ''))),
+        [snippetEntries],
+    );
+    // Targets a snippet or private function call node can be switched to from its config modal.
+    const callEntries = useMemo(
+        () => uniqueEntriesByName([...callableSnippetEntries, ...localFunctionEntries]),
+        [callableSnippetEntries, localFunctionEntries],
+    );
+
     const allVisualHelpEntries = useMemo(() => uniqueEntriesByName([
         ...VISUAL_HELP_ENTRIES,
         ...localFunctionEntries,
-        ...snippetEntries.filter(entry => !NATIVE_HELPER_REFERENCES.has(entry.name.replace(/^\$\$/, ''))),
-    ]).filter(entry => !HIDDEN_TOOLBOX_ENTRY_NAMES.has(entry.name)), [localFunctionEntries, snippetEntries]);
+        ...callableSnippetEntries,
+    ]).filter(entry => !HIDDEN_TOOLBOX_ENTRY_NAMES.has(entry.name)), [callableSnippetEntries, localFunctionEntries]);
 
     useEffect(() => {
         if (snippetEntries.length === 0) return;
@@ -183,6 +193,7 @@ export function useNodeCatalog({ nodes, setNodes }: UseNodeCatalogOptions) {
 
     return {
         activeCategoryKey,
+        callEntries,
         pickerOpen,
         refreshSnippets,
         search,

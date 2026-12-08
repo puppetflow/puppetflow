@@ -136,6 +136,31 @@ pub async fn export_rows(
     Ok(rows.boxed())
 }
 
+/// Every row matching public API filters keyed by column ID, newest first, read one at a time.
+pub async fn export_rows_named(
+    table: &DataTable,
+    filters: &[RuntimeFilter],
+    match_type: &str,
+    row_ids: Option<&[i64]>,
+) -> laravel::Result<BoxStream<'static, laravel::Result<Value>>> {
+    let columns = columns_of(table).await?;
+    let mut conditions = runtime_conditions(&columns, filters, match_type)?;
+    if let Some(row_ids) = row_ids {
+        conditions.push(ids_condition(row_ids));
+    }
+
+    let mut sql = select_from(table)?;
+    push_where(&mut sql, conditions, " AND ");
+    sql.push(" ORDER BY \"created_at\" DESC, \"id\" ASC");
+
+    let rows = sql
+        .query()?
+        .cursor()
+        .map(move |row| Ok(serialize(&columns, &PhysicalRow::read(&row?)?)));
+
+    Ok(rows.boxed())
+}
+
 pub async fn runtime_rows(
     table: &DataTable,
     filters: &[RuntimeFilter],
