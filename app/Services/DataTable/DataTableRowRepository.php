@@ -138,6 +138,31 @@ final class DataTableRowRepository
     }
 
     /**
+     * Every row matching public API filters keyed by column ID, newest first, read one at a time.
+     *
+     * @param  list<array{keyName: string, condition: string, keyValue?: mixed}>  $filters
+     * @param  list<int>|null  $rowIds
+     * @return LazyCollection<int, array<string, mixed>>
+     */
+    public function exportRowsNamed(
+        DataTable $table,
+        array $filters,
+        string $matchType,
+        ?array $rowIds = null,
+    ): LazyCollection {
+        $query = $this->runtimeQuery($table, $filters, $matchType);
+        if ($rowIds !== null) {
+            $query->whereIn('id', $rowIds);
+        }
+
+        return $query
+            ->orderByDesc('created_at')
+            ->orderBy('id')
+            ->cursor()
+            ->map(fn (object $row): array => $this->serialize($table, (array) $row));
+    }
+
+    /**
      * @param  list<array{keyName: string, condition: string, keyValue?: mixed}>  $filters
      * @return list<array<string, mixed>>
      */

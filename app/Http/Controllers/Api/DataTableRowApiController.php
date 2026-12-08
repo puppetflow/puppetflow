@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Enums\Authorization\Ability;
 use App\Http\Controllers\Api\Concerns\ResolvesDataTableResources;
 use App\Http\Controllers\Controller;
+use App\Services\DataTable\DataTableExportService;
 use App\Services\DataTable\DataTableRowRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DataTableRowApiController extends Controller
 {
@@ -30,7 +32,10 @@ class DataTableRowApiController extends Controller
         'is_false',
     ];
 
-    public function __construct(private readonly DataTableRowRepository $rows) {}
+    public function __construct(
+        private readonly DataTableRowRepository $rows,
+        private readonly DataTableExportService $exporter,
+    ) {}
 
     public function index(Request $request, string $dataTable): JsonResponse
     {
@@ -226,6 +231,38 @@ class DataTableRowApiController extends Controller
             'deleted' => $this->affectedCount($rows, $dryRun),
             'rows' => $rows,
         ]);
+    }
+
+    /**
+     * Streams every matching row as a CSV, JSON or XML file named after the table.
+     */
+    public function export(Request $request, string $dataTable): StreamedResponse
+    {
+        $table = $this->resolveApiDataTableForRequest($request, $dataTable);
+        $validated = $request->validate([
+            ...$this->filterRules(),
+            'format' => ['sometimes', Rule::in(['csv', 'json', 'xml'])],
+            'ids' => ['sometimes', 'array', 'min:1', 'max:1000'],
+            'ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+
+        /** @var 'csv'|'json'|'xml' $format */
+        $format = $validated['format'] ?? 'csv';
+        $columns = $table->columns()->orderBy('position')->get();
+        $table->setRelation('columns', $columns);
+        $rows = $this->rows->exportRowsNamed(
+            $table,
+            $this->internalFilters($validated['filters'] ?? []),
+            $this->internalMatchType($validated['match_type'] ?? 'all'),
+            isset($validated['ids']) ? array_map('intval', array_values($validated['ids'])) : null,
+        );
+        $filename = str($table->name)->slug()->value() ?: "data-table-{$table->id}";
+
+        return response()->streamDownload(
+            fn () => $this->exporter->write($format, $rows, $columns, $table->name),
+            "{$filename}.{$format}",
+            ['Content-Type' => $this->exporter->contentType($format)],
+        );
     }
 
     /**

@@ -1,8 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Icon } from '@/Shared/UI/Icon/Icon';
 import { DocHelpLink } from '@/Shared/UI/DocHelpLink/DocHelpLink';
 import type { HelpEntryDef } from '@/Domains/Flow/Pages/FlowEditor/types';
-import { getNodeCategoryColor, getNodeIcon } from '@/Domains/Flow/Pages/FlowEditor/Panes/NodalEditorPane/utils/catalog';
+import CustomSelect, {
+    type CustomSelectOption,
+} from '@/Domains/Flow/Pages/FlowEditor/Panes/NodalEditorPane/NodeConfigModal/components/CustomSelect/CustomSelect';
+import {
+    formatEntryLabel,
+    getNodeCategoryColor,
+    getNodeIcon,
+} from '@/Domains/Flow/Pages/FlowEditor/Panes/NodalEditorPane/utils/catalog';
 import { getHelpEntryDocumentationPath } from '@/Domains/Flow/Pages/FlowEditor/utils/helpDocumentation';
 import * as S from './styled';
 
@@ -12,11 +19,34 @@ interface NodeConfigHeaderProps {
     currentSiteUrl: string | null;
     readOnly?: boolean;
     snippetsRefreshing?: boolean;
+    callEntries?: HelpEntryDef[];
     onRefreshSnippets?: () => void;
+    onReplaceCall?: (entry: HelpEntryDef) => void;
     onLabelChange: (label: string) => void;
     onCommitLabel: () => void;
     onClose: () => void;
 }
+
+const callOption = (entry: HelpEntryDef): CustomSelectOption => ({
+    value: entry.name,
+    label: entry.localFunctionId ? entry.name : formatEntryLabel(entry),
+    detail: entry.signature,
+    icon: getNodeIcon(entry),
+    group: entry.localFunctionId ? 'functions' : 'snippets',
+    groupLabel: entry.localFunctionId ? 'Private functions' : 'Snippets',
+});
+
+// Snippets first, then private functions, each sorted by label. The current target stays listed
+// even when it is no longer published or declared, so the trigger never shows a placeholder.
+const buildCallOptions = (entries: HelpEntryDef[], current: HelpEntryDef) => {
+    const candidates = entries.some(entry => entry.name === current.name) ? entries : [current, ...entries];
+
+    const groupRank = (option: CustomSelectOption) => (option.group === 'snippets' ? 0 : 1);
+
+    return candidates
+        .map(callOption)
+        .sort((left, right) => groupRank(left) - groupRank(right) || left.label.localeCompare(right.label));
+};
 
 export default function NodeConfigHeader({
     entry,
@@ -24,13 +54,20 @@ export default function NodeConfigHeader({
     currentSiteUrl,
     readOnly,
     snippetsRefreshing = false,
+    callEntries = [],
     onRefreshSnippets,
+    onReplaceCall,
     onLabelChange,
     onCommitLabel,
     onClose,
 }: NodeConfigHeaderProps) {
     const documentationPath = getHelpEntryDocumentationPath(entry);
     const isSnippet = entry.name.startsWith('$$');
+    const isCall = isSnippet || Boolean(entry.localFunctionId);
+    const callOptions = useMemo(
+        () => (isCall ? buildCallOptions(callEntries, entry) : []),
+        [callEntries, entry, isCall],
+    );
     const refreshSnippetsRef = useRef(onRefreshSnippets);
     refreshSnippetsRef.current = onRefreshSnippets;
 
@@ -92,9 +129,26 @@ export default function NodeConfigHeader({
                 <strong>{currentSiteUrl ?? 'No current page yet'}</strong>
                 {currentSiteUrl && <Icon icon="lucide:external-link" width={13} height={13} />}
             </S.CurrentSite>
-            {isSnippet && (
+            {isCall && (
                 <S.SnippetBar>
-                    <S.SnippetLabel>Snippet</S.SnippetLabel>
+                    <S.SnippetLabel>{isSnippet ? 'Snippet' : 'Function'}</S.SnippetLabel>
+                    {onReplaceCall && !readOnly && (
+                        <S.CallSelect>
+                            <CustomSelect
+                                compact
+                                value={entry.name}
+                                options={callOptions}
+                                ariaLabel="Called snippet or function"
+                                dropdownMinWidth={340}
+                                refreshing={snippetsRefreshing}
+                                onRefresh={onRefreshSnippets}
+                                onChange={name => {
+                                    const nextEntry = callEntries.find(candidate => candidate.name === name);
+                                    if (nextEntry) onReplaceCall(nextEntry);
+                                }}
+                            />
+                        </S.CallSelect>
+                    )}
                     {entry.snippetVersion != null && (
                         <S.SnippetVersion title="Published version used by this node">
                             v{entry.snippetVersion}
@@ -108,7 +162,7 @@ export default function NodeConfigHeader({
                     )}
                     <code title={entry.signature}>{entry.signature}</code>
                     <S.SnippetActions>
-                        {onRefreshSnippets && (
+                        {isSnippet && onRefreshSnippets && (
                             <S.SnippetAction
                                 type="button"
                                 $spinning={snippetsRefreshing}

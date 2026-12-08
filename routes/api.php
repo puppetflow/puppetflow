@@ -157,6 +157,7 @@ Route::middleware(\App\Http\Middleware\AuthenticateApiKey::class)
                 Route::get('{dataTable}', [DataTableApiController::class, 'show'])->name('show');
                 Route::match(['put', 'patch'], '{dataTable}', [DataTableApiController::class, 'update'])->name('update');
                 Route::delete('{dataTable}', [DataTableApiController::class, 'destroy'])->name('destroy');
+                Route::get('{dataTable}/export', [DataTableRowApiController::class, 'export'])->name('export');
 
                 Route::get('{dataTable}/columns', [DataTableColumnApiController::class, 'index'])->name('columns.index');
                 Route::post('{dataTable}/columns', [DataTableColumnApiController::class, 'store'])->name('columns.store');
